@@ -169,12 +169,8 @@ async fn handle_routing(
     }
     if bound.is_some() {
         let guard = rt.world.lock().await;
-        let announcements = presence_announcement(
-            rt,
-            guard.world(),
-            session_id,
-            mud_engine::presence::entered,
-        );
+        let announcements =
+            presence_announcement(rt, guard.world(), session_id, mud_engine::presence::entered);
         drop(guard);
         for output in announcements {
             endpoint
@@ -441,7 +437,10 @@ mod tests {
             .collect();
         let expected: Vec<String> = (0..MAX_HELD_LINES).map(|n| n.to_string()).collect();
         assert_eq!(held, expected);
-        assert!(in_flight.hold(input("look")).is_some(), "finish ends the wait");
+        assert!(
+            in_flight.hold(input("look")).is_some(),
+            "finish ends the wait"
+        );
     }
 
     #[test]

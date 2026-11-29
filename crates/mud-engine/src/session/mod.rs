@@ -159,7 +159,10 @@ impl PendingEffect {
 /// Whether `effect` verifies a credential, and so counts against the
 /// source's login limit (§3.15.1.2).
 fn is_credential_check(effect: &Effect) -> bool {
-    matches!(effect, Effect::Authenticate { .. } | Effect::Register { .. })
+    matches!(
+        effect,
+        Effect::Authenticate { .. } | Effect::Register { .. }
+    )
 }
 
 /// Performs one effect against the backend, mapping faults to `BackendError`.
@@ -417,7 +420,8 @@ impl SessionService {
                     pending: None,
                 };
             };
-            if is_credential_check(&effect) && self.limiter.check(login.source, now) == Decision::Drop
+            if is_credential_check(&effect)
+                && self.limiter.check(login.source, now) == Decision::Drop
             {
                 tracing::debug!(session_id = %session, "login attempt rate-limited");
                 transition = login.fsm.on_effect(EffectResult::RateLimited);
@@ -1146,9 +1150,14 @@ mod tests {
             let _ = input(&mut svc, sid(2), "login alice", &backend).await;
             let _ = input(&mut svc, sid(2), "wrong", &backend).await;
         }
-        assert_eq!(authentications(&backend), 4, "four logins after one registration pass");
+        assert_eq!(
+            authentications(&backend),
+            4,
+            "four logins after one registration pass"
+        );
         let _ = input(&mut svc, sid(2), "login alice", &backend).await;
-        let Routing::Login { outputs, .. } = input(&mut svc, sid(2), "wrong", &backend).await else {
+        let Routing::Login { outputs, .. } = input(&mut svc, sid(2), "wrong", &backend).await
+        else {
             panic!("expected Login routing");
         };
         assert!(login_text_of(&outputs).contains("Too many login attempts"));
@@ -1166,7 +1175,10 @@ mod tests {
         let Routing::Login { outputs, .. } = svc.on_input(sid(2), "help", now) else {
             panic!("expected Login routing");
         };
-        assert!(!login_text_of(&outputs).is_empty(), "session 2 must be answered");
+        assert!(
+            !login_text_of(&outputs).is_empty(),
+            "session 2 must be answered"
+        );
 
         let Routing::Login { outputs, .. } = svc.on_effect(held.run(&FakeBackend).await, now)
         else {

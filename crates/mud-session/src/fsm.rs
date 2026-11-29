@@ -529,7 +529,10 @@ mod tests {
     #[test]
     fn rate_limited_login_returns_to_anon_and_restores_echo() {
         let mut fsm = SessionFsm::new();
-        assert_eq!(fsm.on_input("login alice").echo, Some(InputEcho::Suppressed));
+        assert_eq!(
+            fsm.on_input("login alice").echo,
+            Some(InputEcho::Suppressed)
+        );
         assert_eq!(fsm.on_input("hunter2").echo, Some(InputEcho::Enabled));
         let t = fsm.on_effect(EffectResult::RateLimited);
         assert_eq!(t.messages, vec![SessionMessage::TooManyAttempts]);

@@ -61,7 +61,9 @@ impl LoginLimiter {
         self.sweep(now);
         self.buckets
             .entry(SourceKey::of(source))
-            .or_insert_with(|| RateLimiter::draining(ATTEMPTS_PER_MINUTE, RefillPeriod::MINUTE, now))
+            .or_insert_with(|| {
+                RateLimiter::draining(ATTEMPTS_PER_MINUTE, RefillPeriod::MINUTE, now)
+            })
             .check(now)
     }
 
@@ -88,7 +90,11 @@ mod tests {
 
     fn exhaust(limiter: &mut LoginLimiter, ip: &str, now: Instant) {
         for i in 0..5 {
-            assert_eq!(limiter.check(peer(ip), now), Decision::Forward, "attempt {i}");
+            assert_eq!(
+                limiter.check(peer(ip), now),
+                Decision::Forward,
+                "attempt {i}"
+            );
         }
     }
 
@@ -121,7 +127,10 @@ mod tests {
         let t0 = Instant::now();
         let mut limiter = LoginLimiter::new(t0);
         exhaust(&mut limiter, "2001:db8::1", t0);
-        assert_eq!(limiter.check(peer("2001:db8:0:1::1"), t0), Decision::Forward);
+        assert_eq!(
+            limiter.check(peer("2001:db8:0:1::1"), t0),
+            Decision::Forward
+        );
     }
 
     #[test]
