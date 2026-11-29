@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use mud_core::StyledText;
 
-use crate::session::{SchemaVersion, SessionId, WorldId};
+use crate::session::{PeerAddr, SchemaVersion, SessionId, WorldId};
 
 /// A single line of raw player input, as decoded from telnet/IAC by the Gateway
 /// (§2.7 step 2).
@@ -111,6 +111,8 @@ pub struct SessionOutput {
 pub struct SessionConnect {
     /// The newly minted session.
     pub session_id: SessionId,
+    /// Where the client connected from (§3.15.1.2 per-source login limit).
+    pub source: PeerAddr,
 }
 
 /// Announces that a client connection has dropped (Gateway → World).
@@ -216,6 +218,7 @@ pub enum WorldFrame {
 
 #[cfg(test)]
 mod tests {
+    use std::net::{Ipv4Addr, Ipv6Addr};
     use std::num::NonZeroU64;
 
     use super::*;
@@ -233,6 +236,7 @@ mod tests {
     fn gateway_connect_round_trips() {
         let frame = GatewayFrame::Connect(SessionConnect {
             session_id: session(1),
+            source: PeerAddr::new(Ipv6Addr::LOCALHOST.into()),
         });
         let bytes = encode(&frame).expect("encode");
         assert_eq!(decode::<GatewayFrame>(&bytes).expect("decode"), frame);
@@ -338,13 +342,18 @@ mod tests {
         assert_eq!(bytes, vec![0x01, 0x02, 0x02, 0x68, 0x69]);
     }
 
-    // Connect = variant 0; session_id = 1.
+    // Connect = variant 0; session_id = 1; source = IpAddr::V4 (variant 0)
+    // followed by its four octets.
     #[test]
     fn connect_frame_has_a_stable_encoding() {
         let frame = GatewayFrame::Connect(SessionConnect {
             session_id: session(1),
+            source: PeerAddr::new(Ipv4Addr::LOCALHOST.into()),
         });
-        assert_eq!(encode(&frame).expect("encode"), vec![0x00, 0x01]);
+        assert_eq!(
+            encode(&frame).expect("encode"),
+            vec![0x00, 0x01, 0x00, 127, 0, 0, 1]
+        );
     }
 
     // Disconnect = variant 2; session_id = 3.
@@ -356,7 +365,7 @@ mod tests {
         assert_eq!(encode(&frame).expect("encode"), vec![0x02, 0x03]);
     }
 
-    // Resume = variant 3; world_id = 7; schema_version = 3; live_sessions =
+    // Resume = variant 3; world_id = 7; schema_version = 4; live_sessions =
     // [1, 2] (len 2 then the two ids). Pins the multi-field, vec-bearing frame.
     #[test]
     fn resume_frame_has_a_stable_encoding() {
@@ -367,7 +376,7 @@ mod tests {
         });
         assert_eq!(
             encode(&frame).expect("encode"),
-            vec![0x03, 0x07, 0x03, 0x02, 0x01, 0x02]
+            vec![0x03, 0x07, 0x04, 0x02, 0x01, 0x02]
         );
     }
 
@@ -396,14 +405,14 @@ mod tests {
         assert_eq!(encode(&frame).expect("encode"), vec![0x01, 0x05]);
     }
 
-    // ResumeAck = variant 2; world_id = 7; schema_version = 3.
+    // ResumeAck = variant 2; world_id = 7; schema_version = 4.
     #[test]
     fn resume_ack_frame_has_a_stable_encoding() {
         let frame = WorldFrame::ResumeAck(HandshakeAck {
             world_id: world(7),
             schema_version: crate::SCHEMA_VERSION,
         });
-        assert_eq!(encode(&frame).expect("encode"), vec![0x02, 0x07, 0x03]);
+        assert_eq!(encode(&frame).expect("encode"), vec![0x02, 0x07, 0x04]);
     }
 
     #[test]

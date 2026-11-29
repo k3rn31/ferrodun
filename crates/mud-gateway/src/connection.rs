@@ -12,7 +12,8 @@ use std::time::Instant;
 use mud_core::Palette;
 use mud_net::{Decision, LocalEcho, RateLimiter, TelnetEvent, TelnetMachine, Tier};
 use mud_schema::{
-    EchoMode, GatewayFrame, InputLine, OutputKind, SessionDisconnect, SessionId, SessionInput,
+    EchoMode, GatewayFrame, InputLine, OutputKind, PeerAddr, SessionDisconnect, SessionId,
+    SessionInput,
 };
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::sync::mpsc;
@@ -43,6 +44,7 @@ struct SessionContext<'a> {
 pub(crate) async fn run_connection<S>(
     socket: S,
     session_id: SessionId,
+    source: PeerAddr,
     to_router: mpsc::Sender<ToRouter>,
     mut limiter: RateLimiter,
     palette: Arc<Palette>,
@@ -64,7 +66,7 @@ pub(crate) async fn run_connection<S>(
     {
         return; // router gone: the gateway is shutting down
     }
-    let connect = GatewayFrame::Connect(mud_schema::SessionConnect { session_id });
+    let connect = GatewayFrame::Connect(mud_schema::SessionConnect { session_id, source });
     if to_router.send(ToRouter::Frame(connect)).await.is_err() {
         return;
     }
@@ -224,7 +226,7 @@ mod tests {
     use std::time::Instant;
 
     use mud_net::{Burst, RateLimiter, SustainedRate};
-    use mud_schema::{EchoMode, GatewayFrame, OutputKind, OutputText, SessionId};
+    use mud_schema::{EchoMode, GatewayFrame, OutputKind, OutputText, PeerAddr, SessionId};
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
     use tokio::sync::mpsc;
     use tracing_test::traced_test;
@@ -257,6 +259,7 @@ mod tests {
         let task = tokio::spawn(run_connection(
             server,
             session(),
+            PeerAddr::new(std::net::Ipv4Addr::LOCALHOST.into()),
             to_router,
             limiter,
             Arc::new(mud_core::Palette::baseline()),

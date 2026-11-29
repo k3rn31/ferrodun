@@ -279,3 +279,16 @@ async fn serve_fails_when_the_ipc_peer_is_gone_before_the_handshake() {
 
     assert!(matches!(result, Err(GatewayError::Ipc(_))));
 }
+
+#[tokio::test]
+async fn connect_frame_carries_the_peer_ip() {
+    let (addr, mut world_end) = boot_gateway(config()).await;
+    let _client = TcpStream::connect(addr).await.expect("client connects");
+    match next_frame(&mut world_end).await {
+        GatewayFrame::Connect(connect) => assert_eq!(
+            connect.source.ip(),
+            std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
+        ),
+        other => panic!("expected Connect, got {other:?}"),
+    }
+}

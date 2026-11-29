@@ -89,6 +89,7 @@ mod tests {
         // spaces differ, so the directional split is enforced at the wire too.
         let frame = GatewayFrame::Connect(SessionConnect {
             session_id: session(1),
+            source: crate::session::PeerAddr::new(std::net::Ipv4Addr::LOCALHOST.into()),
         });
         let bytes = encode(&frame).expect("encode");
         assert!(decode::<WorldFrame>(&bytes).is_err());
