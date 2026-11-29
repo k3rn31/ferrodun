@@ -25,4 +25,4 @@ pub use frame::{
     SessionClose, SessionConnect, SessionDisconnect, SessionEcho, SessionInput, SessionOutput,
     WorldFrame,
 };
-pub use session::{SCHEMA_VERSION, SchemaVersion, SessionId, WorldId};
+pub use session::{PeerAddr, SCHEMA_VERSION, SchemaVersion, SessionId, WorldId};

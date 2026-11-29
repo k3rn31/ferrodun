@@ -1,6 +1,7 @@
 //! Session identity and the IPC schema version (§2.1.3.1).
 
 use std::fmt;
+use std::net::IpAddr;
 use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};
@@ -73,7 +74,36 @@ impl fmt::Display for SchemaVersion {
 }
 
 /// The IPC schema version this build speaks (§2.1.3.1).
-pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(3);
+pub const SCHEMA_VERSION: SchemaVersion = SchemaVersion(4);
+
+/// The network source a session connected from, captured by the Gateway and
+/// carried to the World so login attempts can be limited per source
+/// (§3.15.1.2).
+///
+/// The address is PII: it has no `Display`, and its `Debug` is redacted, so it
+/// cannot reach a log line by accident (logging strategy §6).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[must_use]
+pub struct PeerAddr(IpAddr);
+
+impl PeerAddr {
+    /// Wraps the peer's IP address.
+    pub const fn new(ip: IpAddr) -> Self {
+        Self(ip)
+    }
+
+    /// Returns the peer's IP address.
+    #[must_use]
+    pub const fn ip(&self) -> IpAddr {
+        self.0
+    }
+}
+
+impl fmt::Debug for PeerAddr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PeerAddr(<redacted>)")
+    }
+}
 
 /// Identifies one World a Gateway holds an IPC channel to (§2.1.3.1).
 ///
@@ -131,13 +161,25 @@ mod tests {
     }
 
     #[test]
+    fn peer_addr_debug_redacts_the_ip() {
+        let peer = PeerAddr::new("203.0.113.7".parse().expect("literal is an IP"));
+        assert!(!format!("{peer:?}").contains("203.0.113.7"));
+    }
+
+    #[test]
+    fn peer_addr_round_trips_its_ip() {
+        let ip: std::net::IpAddr = "2001:db8::1".parse().expect("literal is an IP");
+        assert_eq!(PeerAddr::new(ip).ip(), ip);
+    }
+
+    #[test]
     fn orders_by_value() {
         assert!(session(1) < session(2));
     }
 
     #[test]
     fn schema_version_is_three() {
-        assert_eq!(SCHEMA_VERSION.get(), 3);
+        assert_eq!(SCHEMA_VERSION.get(), 4);
     }
 
     #[test]

@@ -1052,6 +1052,7 @@ dependencies = [
  "mud-core",
  "mud-db",
  "mud-i18n",
+ "mud-net",
  "mud-schema",
  "mud-session",
  "secrecy",

@@ -21,7 +21,7 @@ mod render;
 mod telnet;
 mod tier;
 
-pub use ratelimit::{Burst, Decision, RateLimiter, SustainedRate};
+pub use ratelimit::{Burst, Decision, RateLimiter, RefillPeriod, SustainedRate};
 pub use render::render;
 pub use telnet::{LocalEcho, TelnetEvent, TelnetMachine};
 pub use tier::{DEFAULT_TENANT_TIER, Tier, process_no_color, resolve_tier};

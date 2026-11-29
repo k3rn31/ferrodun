@@ -1943,10 +1943,13 @@ tenants is two unrelated accounts.
 
 3.15.1.2 Credentials MUST be stored as **argon2id** hashes with a
 per-account salt. Plain or reversibly-encrypted password storage
-is REJECTED. Login attempts MUST be rate-limited at Gateway
-(default: 5 attempts per source per minute, leaky-bucket); the
-rate limit is independent of and stricter than the §2.1.1
-command rate limit.
+is REJECTED. Login attempts MUST be rate-limited per source
+before credential verification (default: 5 attempts per source per
+minute, leaky-bucket). The source address is captured by the
+Gateway and carried to the World with the session; the check MUST
+happen where the attempt is recognized, so pipelined input cannot
+bypass it. The rate limit is independent of and stricter than the
+§2.1.1 command rate limit.
 
 3.15.1.3 Account creation MUST be possible in one of two modes per
 tenant, configurable: **open registration** (anyone connecting may

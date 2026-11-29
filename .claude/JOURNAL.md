@@ -127,3 +127,11 @@ Cross-cutting (2026-07-07 → 07-11):
 - **Verify:** `uv run mkdocs build --strict` passes; grep shows no em dashes outside table placeholders.
 - **Also:** README rewritten the same way; fixed its stale "plain text to players" claim and its quickstart (`mudd --tenant-dir` → `mudd serve --tenant-dir`, flag lives on `ServeArgs`). Added CLAUDE.md "Prose and world text" rule: run `humanizer:humanizer` on all user-facing text and world content.
 - **Next:** none.
+
+## 2026-11-29 — Login rate limit + non-blocking login effects (#78)
+
+- **Spec:** §3.15.1.2 — login attempts limited per source (5/min, leaky bucket), stricter than and separate from §2.1.1; SPEC reworded from "at Gateway" to "per source, before credential verification" (gateway-side counting was bypassable by pipelining). Design: docs/superpowers/specs/2026-11-29-login-rate-limit-async-effects-design.md
+- **Done:** `PeerAddr` (redacted Debug) on `SessionConnect`, schema v4; `RateLimiter::draining` + `RefillPeriod`; per-source `LoginLimiter` (IPv6 /64, IPv4-mapped folded, drained buckets pruned); `EffectResult::RateLimited` → `TooManyAttempts`; `SessionService::on_input`/`on_effect` are sync and hand out `PendingEffect`s; World loop runs them in a `JoinSet` (panic = fail-stop); process-wide `MAX_CONCURRENT_CREDENTIAL_CHECKS = 4` semaphore in `DbBackend`. Docs: Playing getting-started, Architecture sessions.
+- **Verify:** `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `uv run mkdocs build --strict`; end-to-end `pipelined_login_attempts_are_rate_limited` (fails with the limiter disabled).
+- **Review fix:** input sent while a login effect is in flight is held per session (cap 8) and replayed in order after the result, so autologin bursts survive (`typed_ahead_login_lines_are_replayed_after_each_effect`).
+- **Next:** the resume handshake must carry `PeerAddr` once resume with live sessions is wired; no operator knob for the login rate yet.

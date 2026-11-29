@@ -8,6 +8,7 @@ mud-account = { version = "0.1.0", path = "../mud-account" }
 mud-cmd = { version = "0.1.0", path = "../mud-cmd" }
 mud-core = { version = "0.1.0", path = "../mud-core" }
 mud-i18n = { version = "0.1.0", path = "../mud-i18n" }
+mud-net = { version = "0.1.0", path = "../mud-net" }
 mud-schema = { version = "0.1.0", path = "../mud-schema" }
 mud-session = { version = "0.1.0", path = "../mud-session" }
 secrecy = "0.10.3"

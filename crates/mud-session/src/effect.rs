@@ -47,6 +47,8 @@ pub enum EffectResult {
     RegisterRejected(RegisterError),
     /// A server-side fault performing the effect; the player may retry.
     BackendError,
+    /// The attempt was refused before reaching the backend (§3.15.1.2).
+    RateLimited,
     /// A puppet was created for the account.
     PuppetCreated(Puppet),
     /// The session was bound to its puppet; login is complete. Carries the

@@ -126,6 +126,10 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     ("session.username-taken", "That username is already taken."),
     ("session.entered", "Welcome. You are now in the world."),
+    (
+        "session.too-many-attempts",
+        "Too many login attempts. Try again later.",
+    ),
     ("session.goodbye", "Goodbye."),
     (
         "session.puppet-list",
@@ -209,6 +213,7 @@ mod tests {
             "session.name-invalid",
             "session.username-taken",
             "session.entered",
+            "session.too-many-attempts",
             "session.goodbye",
             "session.puppet-list",
             "session.puppet-created",

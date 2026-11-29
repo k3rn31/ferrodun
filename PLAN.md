@@ -194,6 +194,14 @@ GitHub issues (milestone **0.1.0** and later) and are no longer inlined here.
 
 ### Remaining M1 work — the acceptance gate
 
+- **Login rate limit + non-blocking login effects (#78).** Per-source login
+  limiter (5/min, leaky bucket) checked in the World before credential
+  verification, with the peer address carried on `SessionConnect`; login
+  backend I/O spawned off the World loop; process-wide cap on concurrent
+  argon2 checks. The requirement was in SPEC but never planned.
+  - *Spec:* §3.15.1.2. *Verify:* `cargo test --workspace`, including the
+    pipelined-input telnet test.
+
 - **M1-23 — M1 acceptance integration test.** Drive two scripted telnet
   sessions through login, movement, mutual visibility, and chat; assert ANSI
   + NAWS; kill and restart the process and assert credentials, location, and

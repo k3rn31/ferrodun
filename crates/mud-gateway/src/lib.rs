@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use mud_ipc::{Endpoint, announce_sessions};
 use mud_net::RateLimiter;
-use mud_schema::{GatewayFrame, WorldFrame};
+use mud_schema::{GatewayFrame, PeerAddr, WorldFrame};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tracing::Instrument;
@@ -112,6 +112,7 @@ where
                     run_connection(
                         socket,
                         session_id,
+                        PeerAddr::new(addr.ip()),
                         to_router.clone(),
                         limiter,
                         config.palette.clone(),

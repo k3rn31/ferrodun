@@ -6,7 +6,7 @@
 //! the structured `rate_limited` event) is the gateway's job in M1-21.
 
 use std::num::NonZeroU32;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Sustained command rate in commands per second (SPEC §2.1.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +37,21 @@ impl Burst {
     #[must_use]
     pub const fn new(commands: NonZeroU32) -> Self {
         Self(commands)
+    }
+}
+
+/// The time a full bucket takes to drain completely; non-zero by construction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefillPeriod(Duration);
+
+impl RefillPeriod {
+    /// One minute, the SPEC §3.15.1.2 login-limit window.
+    pub const MINUTE: Self = Self(Duration::from_secs(60));
+
+    /// Wraps a period, or `None` if it is zero.
+    #[must_use]
+    pub fn new(period: Duration) -> Option<Self> {
+        (!period.is_zero()).then_some(Self(period))
     }
 }
 
@@ -75,6 +90,27 @@ impl RateLimiter {
         }
     }
 
+    /// Creates a limiter holding at most `capacity` events that drains a full
+    /// bucket over `period` (e.g. 5 per minute), starting empty at `now`.
+    #[must_use]
+    pub fn draining(capacity: Burst, period: RefillPeriod, now: Instant) -> Self {
+        let capacity = f64::from(capacity.0.get());
+        Self {
+            drain_per_sec: capacity / period.0.as_secs_f64(),
+            capacity,
+            level: 0.0,
+            last: now,
+        }
+    }
+
+    /// Whether the bucket would be empty at `now`, i.e. forgetting this
+    /// limiter loses no state. Does not record an event.
+    #[must_use]
+    pub fn is_drained(&self, now: Instant) -> bool {
+        let elapsed = now.saturating_duration_since(self.last).as_secs_f64();
+        self.level - elapsed * self.drain_per_sec <= 0.0
+    }
+
     /// Records one command at `now` and decides whether to forward or drop it.
     ///
     /// A non-monotonic `now` (before the previous call) is treated as zero
@@ -95,7 +131,6 @@ impl RateLimiter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
 
     #[test]
     fn burst_of_20_forwards_then_drops() {
@@ -164,5 +199,47 @@ mod tests {
         }
         // Clock goes backwards: must not panic and must not grant extra slots.
         assert_eq!(limiter.check(t0), Decision::Drop);
+    }
+
+    fn five() -> Burst {
+        Burst::new(NonZeroU32::new(5).expect("5 is non-zero"))
+    }
+
+    #[test]
+    fn five_per_minute_forwards_five_then_drops() {
+        let t0 = Instant::now();
+        let mut limiter = RateLimiter::draining(five(), RefillPeriod::MINUTE, t0);
+        for i in 0..5 {
+            assert_eq!(limiter.check(t0), Decision::Forward, "attempt {i}");
+        }
+        assert_eq!(limiter.check(t0), Decision::Drop);
+    }
+
+    #[test]
+    fn five_per_minute_refills_one_slot_every_12_seconds() {
+        let t0 = Instant::now();
+        let mut limiter = RateLimiter::draining(five(), RefillPeriod::MINUTE, t0);
+        for _ in 0..5 {
+            let _ = limiter.check(t0);
+        }
+        let t12 = t0 + Duration::from_secs(12);
+        assert_eq!(limiter.check(t12), Decision::Forward);
+        assert_eq!(limiter.check(t12), Decision::Drop);
+    }
+
+    #[test]
+    fn zero_refill_period_is_rejected() {
+        assert!(RefillPeriod::new(Duration::ZERO).is_none());
+    }
+
+    #[test]
+    fn is_drained_after_a_full_period() {
+        let t0 = Instant::now();
+        let mut limiter = RateLimiter::draining(five(), RefillPeriod::MINUTE, t0);
+        for _ in 0..5 {
+            let _ = limiter.check(t0);
+        }
+        assert!(!limiter.is_drained(t0));
+        assert!(limiter.is_drained(t0 + Duration::from_secs(60)));
     }
 }

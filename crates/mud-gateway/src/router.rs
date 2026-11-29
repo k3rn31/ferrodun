@@ -121,12 +121,16 @@ mod tests {
 
     use mud_ipc::{Endpoint, in_memory_pair};
     use mud_schema::{
-        EchoMode, GatewayFrame, OutputKind, OutputText, SessionClose, SessionConnect, SessionEcho,
-        SessionId, SessionOutput, WorldFrame,
+        EchoMode, GatewayFrame, OutputKind, OutputText, PeerAddr, SessionClose, SessionConnect,
+        SessionEcho, SessionId, SessionOutput, WorldFrame,
     };
     use tokio::sync::mpsc;
 
     use super::*;
+
+    fn test_peer() -> PeerAddr {
+        PeerAddr::new(std::net::Ipv4Addr::LOCALHOST.into())
+    }
 
     fn session(value: u64) -> SessionId {
         SessionId::new(NonZeroU64::new(value).expect("test session id must be non-zero"))
@@ -148,6 +152,7 @@ mod tests {
         commands_tx
             .send(ToRouter::Frame(GatewayFrame::Connect(SessionConnect {
                 session_id: probe,
+                source: test_peer(),
             })))
             .await
             .expect("router must accept the barrier frame");
@@ -245,6 +250,7 @@ mod tests {
         commands_tx
             .send(ToRouter::Frame(GatewayFrame::Connect(SessionConnect {
                 session_id: id,
+                source: test_peer(),
             })))
             .await
             .expect("router must accept frames");
@@ -256,7 +262,7 @@ mod tests {
             .expect("frame must arrive");
         assert!(matches!(
             frame,
-            GatewayFrame::Connect(SessionConnect { session_id }) if session_id == id
+            GatewayFrame::Connect(SessionConnect { session_id, .. }) if session_id == id
         ));
     }
 

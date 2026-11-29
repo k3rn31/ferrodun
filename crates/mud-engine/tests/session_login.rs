@@ -13,7 +13,7 @@ use mud_core::{EntityId, EntityKey, PlaceId, PlaceKey, TenantTag};
 use mud_db::{Accounts, PersistentWorld, PlaceMap, TenantDb};
 use mud_engine::{BackendError, LoginBackend, Routing, SessionResolver, SessionService};
 use mud_i18n::Locale;
-use mud_schema::SessionId;
+use mud_schema::{PeerAddr, SessionId};
 use secrecy::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 
@@ -33,6 +33,43 @@ fn places() -> PlaceMap {
 }
 fn sid(n: u64) -> SessionId {
     SessionId::new(NonZeroU64::new(n).expect("non-zero session id"))
+}
+
+/// Feeds one line and runs every effect it triggers to completion, merging
+/// the outputs: the synchronous stand-in for the World loop's spawn-and-feed.
+async fn input(
+    svc: &mut SessionService,
+    session: SessionId,
+    line: &str,
+    backend: &impl LoginBackend,
+) -> Routing {
+    let mut routing = svc.on_input(session, line, std::time::Instant::now());
+    let mut all = Vec::new();
+    loop {
+        let Routing::Login {
+            outputs,
+            close,
+            bound,
+            pending,
+        } = routing
+        else {
+            return routing;
+        };
+        all.extend(outputs);
+        match pending {
+            None => {
+                return Routing::Login {
+                    outputs: all,
+                    close,
+                    bound,
+                    pending: None,
+                };
+            }
+            Some(effect) => {
+                routing = svc.on_effect(effect.run(backend).await, std::time::Instant::now());
+            }
+        }
+    }
 }
 
 // --- a real mud-db-backed backend ---------------------------------------
@@ -140,9 +177,9 @@ async fn login_of_an_existing_puppet_resolves_in_world() {
     };
 
     let mut svc = SessionService::new("WELCOME", Locale::EN);
-    svc.connect(sid(1));
+    svc.connect(sid(1), PeerAddr::new(std::net::Ipv4Addr::LOCALHOST.into()));
     for line in ["login alice", "hunter2", "play arden"] {
-        let routing = svc.on_input(sid(1), line, &backend).await;
+        let routing = input(&mut svc, sid(1), line, &backend).await;
         assert!(
             matches!(routing, Routing::Login { close: false, .. }),
             "expected an open Login routing on {line:?}, got {routing:?}"
@@ -150,7 +187,7 @@ async fn login_of_an_existing_puppet_resolves_in_world() {
     }
     // The session is now in-world; further input routes to the pipeline.
     assert!(matches!(
-        svc.on_input(sid(1), "look", &backend).await,
+        input(&mut svc, sid(1), "look", &backend).await,
         Routing::InWorld
     ));
 
@@ -184,9 +221,9 @@ async fn a_wrong_password_then_retry_succeeds() {
     };
 
     let mut svc = SessionService::new("W", Locale::EN);
-    svc.connect(sid(1));
-    let _ = svc.on_input(sid(1), "login alice", &backend).await;
-    let routing = svc.on_input(sid(1), "wrong", &backend).await;
+    svc.connect(sid(1), PeerAddr::new(std::net::Ipv4Addr::LOCALHOST.into()));
+    let _ = input(&mut svc, sid(1), "login alice", &backend).await;
+    let routing = input(&mut svc, sid(1), "wrong", &backend).await;
     assert!(
         matches!(routing, Routing::Login { close: false, .. }),
         "expected an open Login routing, got {routing:?}"
@@ -209,12 +246,12 @@ async fn a_wrong_password_then_retry_succeeds() {
     // Still pre-login: retry with the right password reaches the world.
     for line in ["login alice", "hunter2", "play arden"] {
         assert!(matches!(
-            svc.on_input(sid(1), line, &backend).await,
+            input(&mut svc, sid(1), line, &backend).await,
             Routing::Login { close: false, .. }
         ));
     }
     assert!(matches!(
-        svc.on_input(sid(1), "look", &backend).await,
+        input(&mut svc, sid(1), "look", &backend).await,
         Routing::InWorld
     ));
 }

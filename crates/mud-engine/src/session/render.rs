@@ -26,6 +26,7 @@ pub(crate) fn kind(message: &SessionMessage) -> OutputKind {
         | SessionMessage::AccountSuspended
         | SessionMessage::AccountBanned
         | SessionMessage::ServerError
+        | SessionMessage::TooManyAttempts
         | SessionMessage::PuppetList(_)
         | SessionMessage::NoPuppetsYet
         | SessionMessage::NoSuchPuppet
@@ -57,6 +58,7 @@ pub(crate) fn render(message: &SessionMessage, banner: &str, locale: &Locale) ->
         SessionMessage::NameInvalid => t!(*locale, "session.name-invalid"),
         SessionMessage::UsernameTaken => t!(*locale, "session.username-taken"),
         SessionMessage::EnteredWorld => t!(*locale, "session.entered"),
+        SessionMessage::TooManyAttempts => t!(*locale, "session.too-many-attempts"),
         SessionMessage::Goodbye => t!(*locale, "session.goodbye"),
         SessionMessage::PuppetList(names) => {
             let names = names
@@ -95,6 +97,14 @@ mod tests {
         ] {
             assert_eq!(kind(&message), OutputKind::Line, "for {message:?}");
         }
+    }
+
+    #[test]
+    fn too_many_attempts_renders_from_the_catalog() {
+        assert_eq!(
+            render(&SessionMessage::TooManyAttempts, "", &Locale::EN),
+            "Too many login attempts. Try again later."
+        );
     }
 
     #[test]
