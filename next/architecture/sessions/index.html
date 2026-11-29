@@ -1140,10 +1140,22 @@ and reaches the world only through <code>PuppetSelect</code> → <code>AwaitingE
   the same <code>LoginFailed</code> message, so a failed login never confirms whether a
   username exists.</li>
 <li><code>AwaitingAuth</code>, <code>AwaitingRegister</code>, <code>AwaitingCreate</code>, and
-  <code>AwaitingEnter</code> are the states where an effect is in flight. <code>LoginBackend</code>
-  I/O (authenticate, register, create puppet, resolve puppet) is async, so
-  the FSM waits in these states and ignores any input that arrives before
-  the backend result comes back.</li>
+  <code>AwaitingEnter</code> are the states where an effect is in flight. The session
+  driver never performs <code>LoginBackend</code> I/O (authenticate, register, create
+  puppet, resolve puppet) itself: it hands the effect to the tenant's World
+  loop, which runs it in a spawned task and feeds the result back when it
+  finishes. Ticks and other sessions keep running meanwhile. Up to 8 lines
+  the session sends in the meantime are held and handled in order once the
+  result arrives, so a client's autologin burst (name, password, character,
+  first command) works. At most 4 password checks run at once across the
+  whole process.</li>
+<li>Login attempts are limited per source address. The gateway puts the
+  client's IP on the session's connect frame, and the driver checks it
+  against a 5-per-minute leaky bucket before each authenticate or register
+  effect. IPv6 addresses share a bucket per /64. A refused attempt never
+  reaches the backend: the FSM returns to <code>Anon</code> with "Too many login
+  attempts. Try again later." This limit is separate from <code>mud-net</code>'s
+  per-session command limit.</li>
 <li>Creating a puppet enters it immediately. A successful <code>new &lt;name&gt;</code>
   passes through <code>PuppetSelect</code> internally on its way to <code>AwaitingEnter</code>,
   but the player never sees this: the puppet is created and entered in one
@@ -1157,14 +1169,14 @@ and reaches the world only through <code>PuppetSelect</code> → <code>AwaitingE
 
     LoginPassword --&gt; AwaitingAuth: password line
     AwaitingAuth --&gt; PuppetSelect: Authenticated
-    AwaitingAuth --&gt; Anon: LoginRejected / BackendError
+    AwaitingAuth --&gt; Anon: LoginRejected / BackendError / RateLimited
 
     RegisterPassword --&gt; RegisterConfirm: password line
     RegisterConfirm --&gt; AwaitingRegister: confirmation matches
     RegisterConfirm --&gt; Anon: confirmation mismatch
 
     AwaitingRegister --&gt; PuppetSelect: Registered
-    AwaitingRegister --&gt; Anon: RegisterRejected / BackendError
+    AwaitingRegister --&gt; Anon: RegisterRejected / BackendError / RateLimited
 
     PuppetSelect --&gt; AwaitingEnter: play &amp;lt;name|#&amp;gt;
     PuppetSelect --&gt; AwaitingCreate: new &amp;lt;name&amp;gt;
