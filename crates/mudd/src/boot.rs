@@ -13,11 +13,11 @@ use mud_ipc::in_memory_pair;
 use mud_net::{DEFAULT_TENANT_TIER, resolve_tier};
 use mud_world::{TenantConfig, load_world};
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinSet;
 use tracing::Instrument;
 
-use crate::backend::DbBackend;
+use crate::backend::{DbBackend, MAX_CONCURRENT_CREDENTIAL_CHECKS};
 use crate::config::ServerConfig;
 use crate::places::WorldPlaces;
 use crate::world_loop;
@@ -35,6 +35,8 @@ pub async fn boot(
 ) -> anyhow::Result<(Vec<SocketAddr>, JoinSet<anyhow::Result<()>>)> {
     let mut addrs = Vec::with_capacity(config.tenants.len());
     let mut tasks = JoinSet::new();
+    // One cap for the whole process: argon2 memory is a process-wide budget.
+    let credential_checks = Arc::new(Semaphore::new(MAX_CONCURRENT_CREDENTIAL_CHECKS));
 
     for entry in &config.tenants {
         let tenant_config = TenantConfig::load(&entry.dir)
@@ -58,7 +60,7 @@ pub async fn boot(
 
         let start_room = mud_core::PlaceKey::parse(tenant_config.start_room())
             .with_context(|| format!("parsing start room at {}", entry.dir.display()))?;
-        let backend = DbBackend::new(db, world.clone(), start_room);
+        let backend = DbBackend::new(db, world.clone(), start_room, credential_checks.clone());
 
         let sessions = mud_engine::SessionService::new(loaded.banner(), tenant_config.locale());
 

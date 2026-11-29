@@ -173,3 +173,38 @@ async fn login_masks_the_password_like_registration() {
         "IAC WONT ECHO must follow the password line, got {after_secret:?}"
     );
 }
+
+#[tokio::test]
+async fn pipelined_login_attempts_are_rate_limited() {
+    let tenant_dir = TempDir::new().expect("temp dir");
+    write_tenant(tenant_dir.path());
+
+    let (addrs, _tasks) = mudd::boot(single_tenant_config(tenant_dir.path()))
+        .await
+        .expect("boot must succeed");
+    let addr = *addrs.first().expect("one bound address");
+
+    // Registering alice spends 1 of 127.0.0.1's 5 attempts per minute.
+    let stream = TcpStream::connect(addr).await.expect("client must connect");
+    let mut client = ClientReader::new(stream);
+    login_and_enter_world(&mut client).await;
+    client.write_line("quit").await;
+    drop(client);
+
+    let stream = TcpStream::connect(addr)
+        .await
+        .expect("client must reconnect");
+    let mut client = ClientReader::new(stream);
+    client.read_until(b"lists commands.").await;
+
+    // Username and password in one write: the limit must hold even though
+    // the password arrives before the gateway hears that echo is suppressed.
+    for _ in 0..4 {
+        client.write_line("login alice\r\nwrong").await;
+        client.read_until(b"Login failed.").await;
+    }
+    client.write_line("login alice\r\nwrong").await;
+    client
+        .read_until(b"Too many login attempts. Try again later.")
+        .await;
+}
