@@ -41,9 +41,11 @@ and reaches the world only through `PuppetSelect` → `AwaitingEnter` →
   driver never performs `LoginBackend` I/O (authenticate, register, create
   puppet, resolve puppet) itself: it hands the effect to the tenant's World
   loop, which runs it in a spawned task and feeds the result back when it
-  finishes. Ticks and other sessions keep running meanwhile, and the FSM
-  ignores any input from this session until the result arrives. At most 4
-  password checks run at once across the whole process.
+  finishes. Ticks and other sessions keep running meanwhile. Up to 8 lines
+  the session sends in the meantime are held and handled in order once the
+  result arrives, so a client's autologin burst (name, password, character,
+  first command) works. At most 4 password checks run at once across the
+  whole process.
 - Login attempts are limited per source address. The gateway puts the
   client's IP on the session's connect frame, and the driver checks it
   against a 5-per-minute leaky bucket before each authenticate or register

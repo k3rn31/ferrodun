@@ -1,6 +1,7 @@
 //! Per-tenant World loop: ticks the durable scheduler and routes gateway
 //! frames to the session driver and command pipeline (design §6).
 
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -63,7 +64,7 @@ pub async fn run(
         "a fresh gateway must announce no live sessions"
     );
 
-    let mut effects: JoinSet<CompletedEffect> = JoinSet::new();
+    let mut in_flight = InFlight::default();
     let mut ticker = tokio::time::interval(TICK_PERIOD);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
@@ -76,13 +77,15 @@ pub async fn run(
                     log_tick_event(&event);
                 }
             }
-            Some(joined) = effects.join_next(), if !effects.is_empty() => {
+            Some(joined) = in_flight.tasks.join_next(), if !in_flight.tasks.is_empty() => {
                 // A panicking backend is a bug; failing stop beats stranding
                 // the session in a waiting state forever (design §8).
                 let done = joined.context("login effect task panicked")?;
                 let session_id = done.session();
+                let held = in_flight.finish(session_id);
                 let routing = rt.sessions.on_effect(done, Instant::now());
-                handle_routing(&mut endpoint, &mut rt, &mut effects, session_id, routing).await?;
+                handle_routing(&mut endpoint, &mut rt, &mut in_flight, session_id, routing).await?;
+                replay(&mut endpoint, &mut rt, &mut in_flight, session_id, held).await?;
             }
             frame = endpoint.recv() => match frame.context("ipc recv")? {
                 None => return Ok(()), // gateway closed cleanly
@@ -92,10 +95,13 @@ pub async fn run(
                     }
                 }
                 Some(GatewayFrame::Disconnect(disconnect)) => {
+                    in_flight.forget(disconnect.session_id);
                     handle_disconnect(&mut endpoint, &mut rt, disconnect.session_id).await?;
                 }
                 Some(GatewayFrame::Input(input)) => {
-                    handle_input(&mut endpoint, &mut rt, &mut effects, input).await?;
+                    if let Some(input) = in_flight.hold(input) {
+                        handle_input(&mut endpoint, &mut rt, &mut in_flight, input).await?;
+                    }
                 }
                 Some(GatewayFrame::Resume(_)) => {
                     tracing::debug!("unexpected mid-stream resume frame dropped");
@@ -142,7 +148,7 @@ fn log_tick_event(event: &TickEvent) {
 async fn handle_routing(
     endpoint: &mut InMemoryEndpoint<WorldFrame, GatewayFrame>,
     rt: &mut TenantRuntime,
-    effects: &mut JoinSet<CompletedEffect>,
+    in_flight: &mut InFlight,
     session_id: SessionId,
     routing: Routing,
 ) -> anyhow::Result<()> {
@@ -185,15 +191,77 @@ async fn handle_routing(
         rt.sessions.disconnect(session_id);
     }
     if let Some(effect) = pending {
-        spawn_effect(effects, effect, &rt.backend);
+        in_flight.spawn(session_id, effect, &rt.backend);
     }
     Ok(())
 }
 
-/// Runs `effect` in its own task against a clone of the backend.
-fn spawn_effect(effects: &mut JoinSet<CompletedEffect>, effect: PendingEffect, backend: &DbBackend) {
-    let backend = backend.clone();
-    effects.spawn(async move { effect.run(&backend).await });
+/// How many input lines a session may send while its login effect is in
+/// flight; enough for a MUD client's autologin burst, small enough that a
+/// flood costs nothing.
+const MAX_HELD_LINES: usize = 8;
+
+/// Login effects running off the loop, and the input each of their sessions
+/// sent meanwhile. A session has an entry in `held` exactly while one of its
+/// effects is in flight.
+#[derive(Default)]
+struct InFlight {
+    tasks: JoinSet<CompletedEffect>,
+    held: HashMap<SessionId, VecDeque<SessionInput>>,
+}
+
+impl InFlight {
+    /// Runs `effect` for `session` in its own task against a clone of the backend.
+    fn spawn(&mut self, session: SessionId, effect: PendingEffect, backend: &DbBackend) {
+        self.held.entry(session).or_default();
+        let backend = backend.clone();
+        self.tasks.spawn(async move { effect.run(&backend).await });
+    }
+
+    /// Holds `input` back if its session is waiting on an effect, so it is
+    /// handled after the result instead of being lost; returns it otherwise.
+    fn hold(&mut self, input: SessionInput) -> Option<SessionInput> {
+        let Some(queue) = self.held.get_mut(&input.session_id) else {
+            return Some(input);
+        };
+        if queue.len() < MAX_HELD_LINES {
+            queue.push_back(input);
+        } else {
+            tracing::debug!(session_id = %input.session_id, "held input over cap dropped");
+        }
+        None
+    }
+
+    /// Ends `session`'s wait and returns the input it sent meanwhile, in order.
+    fn finish(&mut self, session: SessionId) -> VecDeque<SessionInput> {
+        self.held.remove(&session).unwrap_or_default()
+    }
+
+    /// Drops a disconnected session's held input.
+    fn forget(&mut self, session: SessionId) {
+        self.held.remove(&session);
+    }
+}
+
+/// Handles input `session` sent while it waited, in order. Stops as soon as a
+/// line starts another effect; the rest wait for that one.
+async fn replay(
+    endpoint: &mut InMemoryEndpoint<WorldFrame, GatewayFrame>,
+    rt: &mut TenantRuntime,
+    in_flight: &mut InFlight,
+    session: SessionId,
+    mut lines: VecDeque<SessionInput>,
+) -> anyhow::Result<()> {
+    while let Some(input) = lines.pop_front() {
+        if let Some(queue) = in_flight.held.get_mut(&session) {
+            queue.push_front(input);
+            // Nothing new can have arrived since `finish`: still one loop turn.
+            queue.extend(lines);
+            return Ok(());
+        }
+        handle_input(endpoint, rt, in_flight, input).await?;
+    }
+    Ok(())
 }
 
 /// Routes one input line: pre-login input goes through the session FSM,
@@ -203,7 +271,7 @@ fn spawn_effect(effects: &mut JoinSet<CompletedEffect>, effect: PendingEffect, b
 async fn handle_input(
     endpoint: &mut InMemoryEndpoint<WorldFrame, GatewayFrame>,
     rt: &mut TenantRuntime,
-    effects: &mut JoinSet<CompletedEffect>,
+    in_flight: &mut InFlight,
     input: SessionInput,
 ) -> anyhow::Result<()> {
     let session_id = input.session_id;
@@ -212,7 +280,7 @@ async fn handle_input(
         .on_input(session_id, input.line.as_str(), Instant::now())
     {
         login @ Routing::Login { .. } => {
-            handle_routing(endpoint, rt, effects, session_id, login).await?;
+            handle_routing(endpoint, rt, in_flight, session_id, login).await?;
         }
         Routing::InWorld => {
             let mut guard = rt.world.lock().await;
@@ -341,7 +409,40 @@ mod tests {
     use mud_core::{EntityId, Generation, SlotIndex, TenantTag, TickEvent};
     use tracing_test::traced_test;
 
-    use super::log_tick_event;
+    use super::{InFlight, MAX_HELD_LINES, log_tick_event};
+    use mud_schema::{InputLine, SessionId, SessionInput};
+    use std::num::NonZeroU64;
+
+    fn input(line: &str) -> SessionInput {
+        SessionInput {
+            session_id: SessionId::new(NonZeroU64::MIN),
+            line: InputLine::new(line),
+        }
+    }
+
+    #[test]
+    fn input_passes_through_when_no_effect_is_in_flight() {
+        let mut in_flight = InFlight::default();
+        assert!(in_flight.hold(input("look")).is_some());
+    }
+
+    #[test]
+    fn held_input_is_kept_in_order_up_to_the_cap() {
+        let mut in_flight = InFlight::default();
+        let session = SessionId::new(NonZeroU64::MIN);
+        in_flight.held.entry(session).or_default();
+        for n in 0..MAX_HELD_LINES + 3 {
+            assert!(in_flight.hold(input(&n.to_string())).is_none());
+        }
+        let held: Vec<String> = in_flight
+            .finish(session)
+            .into_iter()
+            .map(|i| i.line.as_str().to_owned())
+            .collect();
+        let expected: Vec<String> = (0..MAX_HELD_LINES).map(|n| n.to_string()).collect();
+        assert_eq!(held, expected);
+        assert!(in_flight.hold(input("look")).is_some(), "finish ends the wait");
+    }
 
     #[test]
     #[traced_test]

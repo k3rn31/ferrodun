@@ -208,3 +208,33 @@ async fn pipelined_login_attempts_are_rate_limited() {
         .read_until(b"Too many login attempts. Try again later.")
         .await;
 }
+
+#[tokio::test]
+async fn typed_ahead_login_lines_are_replayed_after_each_effect() {
+    let tenant_dir = TempDir::new().expect("temp dir");
+    write_tenant(tenant_dir.path());
+
+    let (addrs, _tasks) = mudd::boot(single_tenant_config(tenant_dir.path()))
+        .await
+        .expect("boot must succeed");
+    let addr = *addrs.first().expect("one bound address");
+
+    let stream = TcpStream::connect(addr).await.expect("client must connect");
+    let mut client = ClientReader::new(stream);
+    login_and_enter_world(&mut client).await;
+    client.write_line("quit").await;
+    drop(client);
+
+    // A MUD client's autologin sends everything in one burst: the puppet
+    // choice and the first command arrive while authentication and entry
+    // are still in flight, and must not be lost.
+    let stream = TcpStream::connect(addr)
+        .await
+        .expect("client must reconnect");
+    let mut client = ClientReader::new(stream);
+    client.read_until(b"lists commands.").await;
+    client
+        .write_line("login alice\r\nhunter2!\r\nplay Hero\r\nlook")
+        .await;
+    client.read_until(b"A test square.").await;
+}
