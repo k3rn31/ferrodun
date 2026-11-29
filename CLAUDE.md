@@ -41,6 +41,34 @@ where things stand. Format:
 
 Newest entries at the bottom. One entry per task. Keep it terse — it is a breadcrumb trail, not documentation.
 
+## GitHub issues
+
+`PLAN.md` is the only roadmap; GitHub issues (`k3rn31/ferrodun`) track
+concrete, current work. Never mirror planned PRs or future epics as issues.
+
+- **Milestones = releases.** `0.1.0`…`0.7.0` are M1…M7; `1.0.0` is M8, the
+  final release once everything planned is implemented (`PLAN.md` →
+  Roadmap at a glance).
+- **What gets an issue:** a bug, a known gap, or a follow-up found during
+  work but out of the current PR's scope; audit findings; and one **gate
+  issue per milestone** (its acceptance demo, e.g. #86 for M1).
+- **Propose, don't create.** Creating an issue is outward-facing: propose it
+  (title, milestone, labels) and create it only once the user agrees.
+  Propose one when:
+  - a milestone starts (its gate issue);
+  - you find a bug, spec violation, or gap you are not fixing in this PR;
+  - a journal **Next** item outlives the PR.
+- **Before creating,** search open and closed issues for a duplicate; extend
+  or comment on an existing one instead.
+- **Every issue carries** a milestone, one `priority/P0`–`P3` label, a
+  `size/XS`–`XXL` label, and a type (`bug`/`enhancement`/`question`):
+  - `P0`: security or availability hole reachable today
+  - `P1`: must land before the current milestone's gate
+  - `P2`: within its milestone, not gate-blocking
+  - `P3`: low urgency or a later milestone
+- **Body format:** Summary, Current state (with `file:line`), Proposed work,
+  Tests, Spec (§ refs).
+
 ## Documentation site
 
 The documentation lives in `docs/` (MkDocs + Material), published to GitHub

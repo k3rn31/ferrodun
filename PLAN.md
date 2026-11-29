@@ -33,6 +33,11 @@ into PRs *when the milestone is reached*, using the same conventions. This
 is deliberate: planning M7 to the PR level today would be speculative, and
 speculation violates the core principle below.
 
+This plan is the only roadmap. GitHub issues track concrete, current work:
+bugs, follow-ups, audit findings, and one **gate issue per milestone**
+(its acceptance demo), opened when the milestone *starts*, never ahead.
+Planned PRs and epics of future milestones are not mirrored as issues.
+
 ---
 
 ## Execution principles (binding on every PR)
@@ -89,17 +94,22 @@ speculation violates the core principle below.
 
 ## Roadmap at a glance
 
-| Phase | Theme (§7.4) | Primary workstreams (§7.3) | Crates first touched |
-|---|---|---|---|
-| **0** | Bootstrap | — | `mudd` (workspace, CI) |
-| **M1** | Walk and talk | Core runtime, Persistence, min. Networking, Game systems (accounts) | `mud-core`, `mud-db`, `mud-schema`, `mud-ipc`, `mud-net`, `mud-cmd`, `mud-world`, `mud-gateway`, `mudd` |
-| **M2** | Builders without Rust | Scripting, i18n | `mud-script`, `mud-i18n`, `mud-cli` |
-| **M3** | Client matrix | Networking & clients, Web | `mud-net` (MCCP2/GMCP/MSDP/MXP/MSSP), `mud-web`, `clients/` |
-| **M4** | Wilderness and ships | Spatial | `mud-core` (Tile), `mud-world` (regions), `mud-vehicle` |
-| **M5** | NPCs that act | NPC behavior, Combat | `mud-core` (combat prims), behavior-tree, `contribs/combat-d20` |
-| **M6** | NPCs that speak | LLM dialogue & flavor | `mud-llm` |
-| **M7** | Run it in production | Operations, Web & admin | multi-tenant runtime, `mud-web` admin, backup/restore |
-| **M8** | 1.0 | Tutorial & docs | `games/tutorial`, docs |
+| Phase | Release | Theme (§7.4) | Primary workstreams (§7.3) | Crates first touched |
+|---|---|---|---|---|
+| **0** | — | Bootstrap | — | `mudd` (workspace, CI) |
+| **M1** | 0.1.0 | Walk and talk | Core runtime, Persistence, min. Networking, Game systems (accounts) | `mud-core`, `mud-db`, `mud-schema`, `mud-ipc`, `mud-net`, `mud-cmd`, `mud-world`, `mud-gateway`, `mudd` |
+| **M2** | 0.2.0 | Builders without Rust | Scripting, i18n | `mud-script`, `mud-i18n`, `mud-cli` |
+| **M3** | 0.3.0 | Client matrix | Networking & clients, Web | `mud-net` (MCCP2/GMCP/MSDP/MXP/MSSP), `mud-web`, `clients/` |
+| **M4** | 0.4.0 | Wilderness and ships | Spatial | `mud-core` (Tile), `mud-world` (regions), `mud-vehicle` |
+| **M5** | 0.5.0 | NPCs that act | NPC behavior, Combat | `mud-core` (combat prims), behavior-tree, `contribs/combat-d20` |
+| **M6** | 0.6.0 | NPCs that speak | LLM dialogue & flavor | `mud-llm` |
+| **M7** | 0.7.0 | Run it in production | Operations, Web & admin | multi-tenant runtime, `mud-web` admin, backup/restore |
+| **M8** | 1.0.0 | 1.0 | Tutorial & docs | `games/tutorial`, docs |
+
+Each milestone is released as its version once its acceptance demo passes;
+the GitHub milestone of the same name tracks its open issues. **1.0.0 is the
+final planned release**: it ships when everything in this plan is
+implemented.
 
 Hard ordering constraints (the *only* ones, §7.5): M1 needs core +
 persistence + min networking; M2 needs scripting on M1; **M5 must precede
@@ -180,7 +190,7 @@ What shipped, by area:
   + `mudd serve`/`tenant` subcommands; telnet line discipline.
 
 Deferred refinements and known limitations that outlived M1 are tracked as
-GitHub issues (milestone **0.1** and later) and are no longer inlined here.
+GitHub issues (milestone **0.1.0** and later) and are no longer inlined here.
 
 ### Remaining M1 work — the acceptance gate
 
