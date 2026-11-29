@@ -29,6 +29,10 @@ Type your password and press enter. If the name or password is wrong, you
 get a generic "login failed" message. The game does not say whether the name
 exists, so failed logins cannot be used to discover valid account names.
 
+Each address gets 5 login or registration attempts per minute. Past that,
+the game answers "Too many login attempts. Try again later." without
+checking the password. Wait a minute and try again.
+
 !!! note
     The server asks your client to stop echoing while you type a password
     (telnet echo suppression, RFC 857). Most MUD clients and plain `telnet`

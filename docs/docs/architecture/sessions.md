@@ -37,10 +37,20 @@ and reaches the world only through `PuppetSelect` → `AwaitingEnter` →
   the same `LoginFailed` message, so a failed login never confirms whether a
   username exists.
 - `AwaitingAuth`, `AwaitingRegister`, `AwaitingCreate`, and
-  `AwaitingEnter` are the states where an effect is in flight. `LoginBackend`
-  I/O (authenticate, register, create puppet, resolve puppet) is async, so
-  the FSM waits in these states and ignores any input that arrives before
-  the backend result comes back.
+  `AwaitingEnter` are the states where an effect is in flight. The session
+  driver never performs `LoginBackend` I/O (authenticate, register, create
+  puppet, resolve puppet) itself: it hands the effect to the tenant's World
+  loop, which runs it in a spawned task and feeds the result back when it
+  finishes. Ticks and other sessions keep running meanwhile, and the FSM
+  ignores any input from this session until the result arrives. At most 4
+  password checks run at once across the whole process.
+- Login attempts are limited per source address. The gateway puts the
+  client's IP on the session's connect frame, and the driver checks it
+  against a 5-per-minute leaky bucket before each authenticate or register
+  effect. IPv6 addresses share a bucket per /64. A refused attempt never
+  reaches the backend: the FSM returns to `Anon` with "Too many login
+  attempts. Try again later." This limit is separate from `mud-net`'s
+  per-session command limit.
 - Creating a puppet enters it immediately. A successful `new <name>`
   passes through `PuppetSelect` internally on its way to `AwaitingEnter`,
   but the player never sees this: the puppet is created and entered in one
@@ -55,14 +65,14 @@ stateDiagram-v2
 
     LoginPassword --> AwaitingAuth: password line
     AwaitingAuth --> PuppetSelect: Authenticated
-    AwaitingAuth --> Anon: LoginRejected / BackendError
+    AwaitingAuth --> Anon: LoginRejected / BackendError / RateLimited
 
     RegisterPassword --> RegisterConfirm: password line
     RegisterConfirm --> AwaitingRegister: confirmation matches
     RegisterConfirm --> Anon: confirmation mismatch
 
     AwaitingRegister --> PuppetSelect: Registered
-    AwaitingRegister --> Anon: RegisterRejected / BackendError
+    AwaitingRegister --> Anon: RegisterRejected / BackendError / RateLimited
 
     PuppetSelect --> AwaitingEnter: play &lt;name|#&gt;
     PuppetSelect --> AwaitingCreate: new &lt;name&gt;
