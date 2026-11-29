@@ -1,6 +1,6 @@
 # Configuration
 
-The full key reference for `mudd`'s server-wide config file, the tenant
+This page lists every key in `mudd`'s server-wide config file, the tenant
 catalogue, and each tenant's `config.toml`.
 
 ## Server-wide configuration
@@ -28,7 +28,7 @@ tenants_dir = "/srv/ferrodun/tenants" # root holding one folder per tenant
 | `base_port` | `4000` | Lowest port `mudd tenant add` may assign. |
 | `tenants_dir` | `$XDG_DATA_HOME/ferrodun/tenants` | Root directory holding one folder per tenant, named after it. |
 
-Configuration is layered, weakest first:
+Each layer overrides the one before it:
 
 1. built-in defaults,
 2. `config.toml`,
@@ -37,10 +37,10 @@ Configuration is layered, weakest first:
 
 ## The tenant catalogue
 
-The tenant registry lives in `catalog.toml`, a sibling of the server config
-file. It is **machine-managed**: `mudd tenant add` and `mudd tenant remove`
-are its writers, and there are no environment or flag overrides for its
-contents. Each entry records the tenant's name and its assigned values:
+The tenant registry lives in `catalog.toml`, next to the server config file.
+`mudd` manages it: only `mudd tenant add` and `mudd tenant remove` write to
+it, and no environment variable or flag overrides its contents. Each entry
+records the tenant's name and its assigned values:
 
 ```toml
 [[tenants]]
@@ -49,23 +49,23 @@ port = 4000
 tag = 1
 ```
 
-- The tenant's directory is always `<tenants_dir>/<name>` — no path is
-  stored.
-- `port` is assigned by `mudd tenant add`: the lowest free port at or above
+- The tenant's directory is always `<tenants_dir>/<name>`, so the entry
+  stores no path.
+- `mudd tenant add` assigns `port`: the lowest free port at or above
   `base_port`. Ports freed by `mudd tenant remove` are reused.
 - `tag` is the runtime tenant tag stamped into the tenant's entity ids
-  (12-bit, `1..=4095`; `0` is reserved for `--tenant-dir` dev mode).
-  Assigned lowest-free, reused after removal.
+  (12-bit, `1..=4095`; `0` is reserved for `--tenant-dir` dev mode). The
+  lowest free tag is assigned, and tags are reused after removal.
 
-Hand-edits are validated when the file loads: names, ports, and tags must
-be unique, and tags must be in range. See
+If you edit the file by hand, it is validated when it loads: names, ports,
+and tags must be unique, and tags must be in range. See
 [Running a server](running-a-server.md) for the `mudd tenant` commands.
 
 ## Per-tenant configuration
 
-Inside a tenant directory, `config.toml` describes that one world. It is
-builder content only — no ports, no tags. There is no environment-variable
-override for these keys — the file is the sole source of a tenant's
+Inside a tenant directory, `config.toml` describes that one world. It holds
+builder content only, with no ports or tags. No environment variable
+overrides these keys; the file is the only source of a tenant's
 configuration.
 
 | Key | Required | Default | Meaning |

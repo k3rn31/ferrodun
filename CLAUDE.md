@@ -98,6 +98,14 @@ How the docs are treated:
   journal. Purely internal changes (refactors, plumbing with no external
   surface) need no doc update.
 
+## Prose and world text
+
+Always run the `humanizer:humanizer` skill on any text you write for people
+to read: documentation pages, `README.md`, player-facing engine messages
+(i18n templates, banners), and world content (room titles and descriptions,
+region names, any builder-authored KDL text). Change only the prose; leave
+code, slugs, keys, and markup tags as they are.
+
 ## Mandatory engineering rules
 
 These are hard constraints, not preferences (cf. SPEC §1.7):

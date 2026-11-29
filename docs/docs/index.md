@@ -1,8 +1,8 @@
 # Ferrodun
 
-**Ferrodun is a pure-Rust MUD/MU\* engine.** A `mudd` process serves one or
-more tenants over telnet, each tenant an isolated stack with its own
-database and its own hand-authored world loaded from plain-text files.
+Ferrodun is a pure-Rust MUD/MU\* engine. A `mudd` process serves one or
+more tenants over telnet. Each tenant is an isolated stack with its own
+database and its own hand-authored world, loaded from plain-text files.
 
 ```mermaid
 flowchart LR
@@ -15,32 +15,29 @@ breakdown.
 
 ## What works today
 
-- **A telnet server** — `mudd` accepts telnet connections and serves one or
-  more tenants, each with its own isolated database and in-memory world.
-- **The built-in player command set** — login/registration, character
-  selection, and in-world movement and interaction. See [Playing →
+- `mudd` accepts telnet connections and serves one or more tenants, each
+  with its own database and in-memory world.
+- Players get a built-in command set: login and registration, character
+  selection, and movement and interaction in the world. See [Playing →
   Commands](playing/commands.md).
-- **KDL-authored worlds** — rooms, exits, and regions are written as plain
-  KDL files and loaded with strict, specific error reporting. See [Building →
+- Builders write rooms, exits, and regions as plain KDL files. Loading is
+  strict and reports specific errors. See [Building →
   World files](building/world-files.md).
-- **A builder-authored color palette** — room text can carry `{tag}…{/}`
-  markup resolved against a tenant's palette at world-load time. This is
-  currently an authoring-time feature: see [Architecture →
-  Rendering](architecture/rendering.md) for why players don't currently see
-  it rendered.
-- **Per-tenant multi-tenancy** — each tenant is a fully isolated stack (its
-  own database, its own in-memory world, its own listener); there is no
-  shared state between tenants.
-- **English message rendering** — all engine-emitted player-facing text
-  resolves through a single, translatable message-key seam, currently
-  populated with English only. See [Architecture →
+- Room text can carry `{tag}…{/}` markup, resolved against the tenant's
+  color palette when the world loads. Players see it as 16-color ANSI; see
+  [Architecture → Rendering](architecture/rendering.md) for how it is
+  delivered.
+- Tenants share no state. Each one has its own database, in-memory world,
+  and listener.
+- All player-facing text the engine emits goes through one translatable
+  message-key layer, which currently holds English only. See [Architecture →
   Internationalization](architecture/i18n.md).
 
 ## Where to go next
 
-- **[Playing](playing/getting-started.md)** — connect, log in, and play.
-- **[Building](building/world-files.md)** — author a tenant's world in KDL.
-- **[Operating](operating/running-a-server.md)** — run and configure a
-  `mudd` server.
-- **[Architecture](architecture/index.md)** — how the running server is put
+- [Playing](playing/getting-started.md): connect, log in, and play.
+- [Building](building/world-files.md): write a tenant's world in KDL.
+- [Operating](operating/running-a-server.md): run and configure a `mudd`
+  server.
+- [Architecture](architecture/index.md): how the running server fits
   together.
