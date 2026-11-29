@@ -5,6 +5,7 @@
 //! [`LoginBackend`] port — it never depends on `mud-db`, mirroring the
 //! pipeline's `Places` / `SessionResolver` seams.
 
+mod login_limit;
 mod render;
 mod resolver;
 
