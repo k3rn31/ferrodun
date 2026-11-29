@@ -119,3 +119,11 @@ Cross-cutting (2026-07-07 → 07-11):
 - **Done:** accept errors logged (client-induced aborted/reset/refused at debug, others at error + 100 ms backoff) and never end `serve`; crate-internal `Listener` seam (`serve` → `serve_on`); removed `GatewayError::Accept`
 - **Verify:** `cargo test --workspace`; new scripted-listener tests `transient_accept_error_keeps_serving`, `client_induced_accept_error_keeps_serving` (RED: gateway closed the channel); clippy clean
 - **Next:** connection cap / pre-login timeout (fd-exhaustion root cause) — propose issue
+
+## 2026-11-29 — Humanize docs prose
+
+- **Spec:** n/a (docs only)
+- **Done:** Rewrote prose in all 16 pages under `docs/docs/` to drop AI-style tells (em dashes, decorative bold, "seam"/"simply" phrasing, self-describing intros). Code blocks, tables, links, Mermaid unchanged. Fixed two stale claims: `index.md` said players don't see color (they do, ansi16); `architecture/sessions.md` said echo is never suppressed (gateway sends `WILL ECHO` during password capture, `crates/mud-gateway/src/connection.rs:173`).
+- **Verify:** `uv run mkdocs build --strict` passes; grep shows no em dashes outside table placeholders.
+- **Also:** README rewritten the same way; fixed its stale "plain text to players" claim and its quickstart (`mudd --tenant-dir` → `mudd serve --tenant-dir`, flag lives on `ServeArgs`). Added CLAUDE.md "Prose and world text" rule: run `humanizer:humanizer` on all user-facing text and world content.
+- **Next:** none.

@@ -1,8 +1,8 @@
 # Player commands
 
-These are the built-in commands every player can use. Type a command at the
-prompt and press enter. Commands match on a **prefix**, so `n` is enough for
-`north` and `inv` for `inventory`, as long as the prefix is unambiguous.
+Every player can use these built-in commands. Type a command at the prompt
+and press enter. Commands match on a prefix, so `n` is enough for `north` and
+`inv` for `inventory`, as long as the prefix is unambiguous.
 
 ## Looking around
 
@@ -12,13 +12,13 @@ prompt and press enter. Commands match on a **prefix**, so `n` is enough for
 
 ## Seeing other players
 
-Players in your room appear in `look` on their own line — `Alice is here.`,
+`look` lists the players in your room on their own line: `Alice is here.`,
 or `Alice, Bob and Carol are here.` when several are present. Objects are
 listed separately under "Also here:".
 
-When a player logs in you'll see `Alice appears from nowhere.`; when they
-quit or lose their connection you'll see `Alice disappears.`. Walking
-between rooms is announced too (`Alice leaves north.` / `Alice arrives from
+When a player logs in you see `Alice appears from nowhere.`, and when they
+quit or lose their connection you see `Alice disappears.`. Walking between
+rooms is announced as well (`Alice leaves north.` / `Alice arrives from
 south.`).
 
 ## Moving
@@ -32,9 +32,9 @@ south.`).
 | `up` | `u` | Leave through the up exit. |
 | `down` | `d` | Leave through the down exit. |
 
-Moving shows you the room you arrive in. If there is no exit that way, you are
-told so and stay put. Other players in the room you leave see you depart, and
-those in the room you enter see you arrive.
+Moving shows you the room you arrive in. If there is no exit that way, the
+game tells you so and you stay put. Players in the room you leave see you
+depart, and players in the room you enter see you arrive.
 
 ## Talking
 
@@ -42,9 +42,9 @@ those in the room you enter see you arrive.
 |---|---|
 | `say <message>` | Speak aloud. |
 
-Everyone else in your room hears what you say. Your message is capped at 4 KiB.
-Terminal control codes you type are stripped, and any color markup is shown
-**literally** — you cannot inject styling or escape sequences into what
+Everyone else in your room hears what you say. A message can be at most
+4 KiB. The game strips any terminal control codes you type and shows color
+markup literally, so you cannot inject styling or escape sequences into what
 others see.
 
 ## Who's around and leaving
@@ -64,13 +64,14 @@ others see.
 
 ### Picking the right object
 
-When more than one nearby object matches what you typed, you can disambiguate:
+When more than one nearby object matches what you typed, you can say which
+one you mean:
 
-- **By number** — `get sword.2` takes the *second* matching sword.
-- **All of them** — `get all coin` takes every matching coin.
+- By number: `get sword.2` takes the second matching sword.
+- All of them: `get all coin` takes every matching coin.
 - Otherwise the game lists the matches with numbers and asks which you meant.
-  Just type the command again, more specifically — nothing is held waiting on
-  your answer.
+  Type the command again, more specifically. The game does not wait for an
+  answer.
 
 Object names match on a prefix and ignore case, so `get gob` finds the goblin's
 loot bag if `gob` is unambiguous.
