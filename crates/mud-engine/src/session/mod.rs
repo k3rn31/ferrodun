@@ -11,14 +11,19 @@ mod resolver;
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::time::Instant;
 
 use mud_account::{Account, AccountId, LoginError, Puppet, PuppetName, RegisterError, Username};
 use mud_core::{EntityId, EntityKey};
 use mud_i18n::Locale;
-use mud_schema::{EchoMode, OutputKind, OutputText, SessionEcho, SessionId, SessionOutput};
+use mud_net::Decision;
+use mud_schema::{
+    EchoMode, OutputKind, OutputText, PeerAddr, SessionEcho, SessionId, SessionOutput,
+};
 use mud_session::{Effect, EffectResult, InputEcho, SessionFsm, Terminal, Transition};
 use secrecy::SecretString;
 
+use login_limit::LoginLimiter;
 use render::render;
 pub use resolver::RegistryResolver;
 
@@ -85,16 +90,140 @@ pub struct InWorldBinding {
 }
 
 pub(crate) enum SessionState {
-    Login(SessionFsm),
+    Login(PreLogin),
     InWorld(InWorldBinding),
+}
+
+/// A session still in the login flow, with the source its attempts count
+/// against (§3.15.1.2).
+pub(crate) struct PreLogin {
+    fsm: SessionFsm,
+    source: PeerAddr,
 }
 
 /// Owns every connected session's state and drives the pre-login FSM.
 #[must_use]
 pub struct SessionService {
     sessions: HashMap<SessionId, SessionState>,
+    limiter: LoginLimiter,
     banner: String,
     locale: Locale,
+}
+
+/// Rendered text not yet flushed: one input line's messages coalesce into a
+/// single block (§2.8.2), even across the effects that line triggers.
+type HeldBlock = Option<(String, OutputKind)>;
+
+/// Account/world I/O the FSM is waiting on, to be performed off the caller's
+/// loop with [`PendingEffect::run`] and fed back via
+/// [`SessionService::on_effect`].
+#[must_use]
+pub struct PendingEffect {
+    session: SessionId,
+    effect: Effect,
+    held: HeldBlock,
+}
+
+/// The outcome of a [`PendingEffect`], ready for [`SessionService::on_effect`].
+#[must_use]
+pub struct CompletedEffect {
+    session: SessionId,
+    result: EffectResult,
+    held: HeldBlock,
+}
+
+impl CompletedEffect {
+    /// The session this result belongs to.
+    pub fn session(&self) -> SessionId {
+        self.session
+    }
+}
+
+impl PendingEffect {
+    /// Performs the effect against `backend`, mapping faults to a retryable
+    /// `BackendError` result.
+    pub async fn run(self, backend: &impl LoginBackend) -> CompletedEffect {
+        let Self {
+            session,
+            effect,
+            held,
+        } = self;
+        CompletedEffect {
+            session,
+            result: perform(effect, backend).await,
+            held,
+        }
+    }
+}
+
+/// Whether `effect` verifies a credential, and so counts against the
+/// source's login limit (§3.15.1.2).
+fn is_credential_check(effect: &Effect) -> bool {
+    matches!(effect, Effect::Authenticate { .. } | Effect::Register { .. })
+}
+
+/// Performs one effect against the backend, mapping faults to `BackendError`.
+async fn perform(effect: Effect, backend: &impl LoginBackend) -> EffectResult {
+    match effect {
+        Effect::Authenticate { username, password } => {
+            match backend.authenticate(&username, &password).await {
+                Ok(Ok(account)) => {
+                    // account_id only — never the username (design §6).
+                    tracing::debug!(account_id = %account.id, "login authenticated");
+                    match backend.puppets_of(account.id).await {
+                        Ok(puppets) => EffectResult::Authenticated { account, puppets },
+                        Err(BackendError) => EffectResult::BackendError,
+                    }
+                }
+                Ok(Err(reason)) => {
+                    // LoginError variants are data-free; Debug is safe.
+                    tracing::debug!(reason = ?reason, "login rejected");
+                    EffectResult::LoginRejected(reason)
+                }
+                // The backend impl already error!-logs the fault; a second
+                // event here would double-log it.
+                Err(BackendError) => EffectResult::BackendError,
+            }
+        }
+        Effect::Register { username, password } => {
+            match backend.register(&username, &password).await {
+                Ok(Ok(account)) => {
+                    // account_id only — never the username (design §6).
+                    tracing::debug!(account_id = %account.id, "account registered");
+                    EffectResult::Registered { account }
+                }
+                Ok(Err(reason)) => {
+                    // RegisterError variants are data-free; Debug is safe.
+                    tracing::debug!(reason = ?reason, "registration rejected");
+                    EffectResult::RegisterRejected(reason)
+                }
+                // The backend impl already error!-logs the fault; a second
+                // event here would double-log it.
+                Err(BackendError) => EffectResult::BackendError,
+            }
+        }
+        Effect::CreatePuppet { account, name } => {
+            match backend.create_puppet(account, &name).await {
+                Ok(puppet) => EffectResult::PuppetCreated(puppet),
+                Err(BackendError) => EffectResult::BackendError,
+            }
+        }
+        Effect::Enter { account: _, puppet } => match backend.resolve_puppet(puppet).await {
+            Some(entity) => EffectResult::Entered { entity },
+            None => EffectResult::BackendError,
+        },
+    }
+}
+
+impl std::fmt::Debug for PendingEffect {
+    // `Effect` already redacts passwords; the held text is player-visible
+    // output, not a secret, but is omitted to keep logs small.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingEffect")
+            .field("session", &self.session)
+            .field("effect", &self.effect)
+            .finish_non_exhaustive()
+    }
 }
 
 /// One ordered item of pre-login output.
@@ -118,6 +247,9 @@ pub enum Routing {
         /// The puppet entity this line just bound in-world, when it completed
         /// a login — the driver's cue to announce the spawn (§2.7 step 8).
         bound: Option<EntityId>,
+        /// I/O the FSM now waits on; the caller runs it and feeds the result
+        /// back through [`SessionService::on_effect`].
+        pending: Option<PendingEffect>,
     },
     /// The session is in-world; the caller must run the command pipeline.
     InWorld,
@@ -137,17 +269,20 @@ impl SessionService {
     pub fn new(banner: impl Into<String>, locale: Locale) -> Self {
         Self {
             sessions: HashMap::new(),
+            limiter: LoginLimiter::new(Instant::now()),
             banner: banner.into(),
             locale,
         }
     }
 
-    /// Registers a new session and returns its greeting: banner and login
-    /// instructions merged into one block (§2.8.2 line discipline).
-    pub fn connect(&mut self, session: SessionId) -> Vec<SessionOutput> {
+    /// Registers a new session connected from `source` and returns its
+    /// greeting: banner and login instructions merged into one block (§2.8.2
+    /// line discipline). Login attempts are limited per `source` (§3.15.1.2).
+    pub fn connect(&mut self, session: SessionId, source: PeerAddr) -> Vec<SessionOutput> {
         let fsm = SessionFsm::new();
         let transition = fsm.on_connect();
-        self.sessions.insert(session, SessionState::Login(fsm));
+        self.sessions
+            .insert(session, SessionState::Login(PreLogin { fsm, source }));
         self.render_batch(&transition.messages)
             .map(|(text, kind)| block(session, text, kind))
             .into_iter()
@@ -181,37 +316,54 @@ impl SessionService {
         }
     }
 
-    /// Feeds one input line, routing it to the FSM or signaling the pipeline.
-    pub async fn on_input(
-        &mut self,
-        session: SessionId,
-        line: &str,
-        backend: &impl LoginBackend,
-    ) -> Routing {
+    /// Feeds one input line at `now`, routing it to the FSM or signaling the
+    /// pipeline. Never performs I/O: an effect the line triggers comes back as
+    /// `Routing::Login { pending: Some(..) }` for the caller to run.
+    pub fn on_input(&mut self, session: SessionId, line: &str, now: Instant) -> Routing {
         match self.sessions.get_mut(&session) {
             None => Routing::Unknown,
             Some(SessionState::InWorld(_)) => Routing::InWorld,
-            Some(SessionState::Login(fsm)) => {
-                let transition = fsm.on_input(line);
-                self.drive(session, transition, backend).await
+            Some(SessionState::Login(login)) => {
+                let transition = login.fsm.on_input(line);
+                self.drive(session, transition, None, now)
             }
         }
     }
 
-    /// Runs a transition to completion: renders messages, performs effects, and
-    /// feeds each result back until no effect remains, then applies any terminal.
+    /// Feeds a finished effect's result back at `now` and continues the login
+    /// flow. A result for a session that disconnected meanwhile is dropped and
+    /// reported as `Routing::Unknown`.
+    pub fn on_effect(&mut self, done: CompletedEffect, now: Instant) -> Routing {
+        let CompletedEffect {
+            session,
+            result,
+            held,
+        } = done;
+        let Some(SessionState::Login(login)) = self.sessions.get_mut(&session) else {
+            tracing::debug!(session_id = %session, "effect result for a gone session dropped");
+            return Routing::Unknown;
+        };
+        let transition = login.fsm.on_effect(result);
+        self.drive(session, transition, held, now)
+    }
+
+    /// Runs a transition until it ends or hands out an effect: renders
+    /// messages, applies any terminal, and refuses credential checks over the
+    /// source's limit by feeding the FSM `RateLimited` instead.
     ///
     /// Consecutive message batches coalesce into one output block per input
     /// line (§2.8.2 line discipline); an echo change flushes the pending block
-    /// first so masking still lands before the prompt it protects.
-    async fn drive(
+    /// first so masking still lands before the prompt it protects. A block
+    /// still open when an effect is handed out travels with that effect.
+    fn drive(
         &mut self,
         session: SessionId,
         first: Transition,
-        backend: &impl LoginBackend,
+        held: HeldBlock,
+        now: Instant,
     ) -> Routing {
         let mut outputs = Vec::new();
-        let mut pending: Option<(String, OutputKind)> = None;
+        let mut pending = held;
         let mut transition = first;
         loop {
             if let Some(echo) = transition.echo {
@@ -242,6 +394,7 @@ impl SessionService {
                     outputs,
                     close: outcome.close,
                     bound: outcome.bound,
+                    pending: None,
                 };
             }
 
@@ -251,72 +404,35 @@ impl SessionService {
                     outputs,
                     close: false,
                     bound: None,
+                    pending: None,
                 };
             };
 
-            let result = self.perform(effect, backend).await;
-            let Some(SessionState::Login(fsm)) = self.sessions.get_mut(&session) else {
+            let Some(SessionState::Login(login)) = self.sessions.get_mut(&session) else {
                 flush_pending(session, &mut outputs, &mut pending);
                 return Routing::Login {
                     outputs,
                     close: false,
                     bound: None,
+                    pending: None,
                 };
             };
-            transition = fsm.on_effect(result);
-        }
-    }
-
-    /// Performs one effect against the backend, mapping faults to `BackendError`.
-    async fn perform(&self, effect: Effect, backend: &impl LoginBackend) -> EffectResult {
-        match effect {
-            Effect::Authenticate { username, password } => {
-                match backend.authenticate(&username, &password).await {
-                    Ok(Ok(account)) => {
-                        // account_id only — never the username (design §6).
-                        tracing::debug!(account_id = %account.id, "login authenticated");
-                        match backend.puppets_of(account.id).await {
-                            Ok(puppets) => EffectResult::Authenticated { account, puppets },
-                            Err(BackendError) => EffectResult::BackendError,
-                        }
-                    }
-                    Ok(Err(reason)) => {
-                        // LoginError variants are data-free; Debug is safe.
-                        tracing::debug!(reason = ?reason, "login rejected");
-                        EffectResult::LoginRejected(reason)
-                    }
-                    // The backend impl already error!-logs the fault; a second
-                    // event here would double-log it.
-                    Err(BackendError) => EffectResult::BackendError,
-                }
+            if is_credential_check(&effect) && self.limiter.check(login.source, now) == Decision::Drop
+            {
+                tracing::debug!(session_id = %session, "login attempt rate-limited");
+                transition = login.fsm.on_effect(EffectResult::RateLimited);
+                continue;
             }
-            Effect::Register { username, password } => {
-                match backend.register(&username, &password).await {
-                    Ok(Ok(account)) => {
-                        // account_id only — never the username (design §6).
-                        tracing::debug!(account_id = %account.id, "account registered");
-                        EffectResult::Registered { account }
-                    }
-                    Ok(Err(reason)) => {
-                        // RegisterError variants are data-free; Debug is safe.
-                        tracing::debug!(reason = ?reason, "registration rejected");
-                        EffectResult::RegisterRejected(reason)
-                    }
-                    // The backend impl already error!-logs the fault; a second
-                    // event here would double-log it.
-                    Err(BackendError) => EffectResult::BackendError,
-                }
-            }
-            Effect::CreatePuppet { account, name } => {
-                match backend.create_puppet(account, &name).await {
-                    Ok(puppet) => EffectResult::PuppetCreated(puppet),
-                    Err(BackendError) => EffectResult::BackendError,
-                }
-            }
-            Effect::Enter { account: _, puppet } => match backend.resolve_puppet(puppet).await {
-                Some(entity) => EffectResult::Entered { entity },
-                None => EffectResult::BackendError,
-            },
+            return Routing::Login {
+                outputs,
+                close: false,
+                bound: None,
+                pending: Some(PendingEffect {
+                    session,
+                    effect,
+                    held: pending,
+                }),
+            };
         }
     }
 
@@ -413,6 +529,58 @@ mod tests {
     use std::num::NonZeroU64;
     use tracing_test::traced_test;
 
+    use std::time::Instant;
+
+    fn peer(ip: &str) -> PeerAddr {
+        PeerAddr::new(ip.parse().expect("literal is an IP"))
+    }
+
+    /// Runs every effect a routing hands out until none is left, merging the
+    /// outputs: the synchronous stand-in for the World loop's spawn-and-feed.
+    async fn settle(
+        svc: &mut SessionService,
+        mut routing: Routing,
+        backend: &impl LoginBackend,
+    ) -> Routing {
+        let mut all = Vec::new();
+        loop {
+            let Routing::Login {
+                outputs,
+                close,
+                bound,
+                pending,
+            } = routing
+            else {
+                return routing;
+            };
+            all.extend(outputs);
+            match pending {
+                None => {
+                    return Routing::Login {
+                        outputs: all,
+                        close,
+                        bound,
+                        pending: None,
+                    };
+                }
+                Some(effect) => {
+                    routing = svc.on_effect(effect.run(backend).await, Instant::now());
+                }
+            }
+        }
+    }
+
+    /// Feeds one line and settles every effect it triggers.
+    async fn input(
+        svc: &mut SessionService,
+        session: SessionId,
+        line: &str,
+        backend: &impl LoginBackend,
+    ) -> Routing {
+        let routing = svc.on_input(session, line, Instant::now());
+        settle(svc, routing, backend).await
+    }
+
     fn sid(n: u64) -> SessionId {
         SessionId::new(NonZeroU64::new(n).expect("nonzero"))
     }
@@ -483,6 +651,7 @@ mod tests {
     #[derive(Default)]
     struct CountingBackend {
         resolves: std::sync::atomic::AtomicUsize,
+        authentications: std::sync::atomic::AtomicUsize,
     }
 
     impl LoginBackend for CountingBackend {
@@ -491,6 +660,8 @@ mod tests {
             username: &Username,
             password: &SecretString,
         ) -> Result<Result<Account, LoginError>, BackendError> {
+            self.authentications
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             FakeBackend.authenticate(username, password).await
         }
         async fn register(
@@ -542,7 +713,7 @@ mod tests {
     #[tokio::test]
     async fn connect_greets_with_a_banner_and_prompt() {
         let mut svc = SessionService::new("WELCOME", Locale::EN);
-        let outputs = svc.connect(sid(1));
+        let outputs = svc.connect(sid(1), peer("192.0.2.1"));
         let text = text_of(&outputs);
         assert!(
             text.contains("WELCOME") && text.contains("login"),
@@ -553,7 +724,7 @@ mod tests {
     #[tokio::test]
     async fn connect_merges_banner_and_instructions_into_one_line_block() {
         let mut svc = SessionService::new("WELCOME", Locale::EN);
-        let outputs = svc.connect(sid(1));
+        let outputs = svc.connect(sid(1), peer("192.0.2.1"));
         assert_eq!(outputs.len(), 1, "one connect step, one block");
         let output = outputs.first().expect("one output");
         assert_eq!(output.kind, mud_schema::OutputKind::Line);
@@ -566,8 +737,8 @@ mod tests {
     #[tokio::test]
     async fn a_password_prompt_block_has_kind_prompt() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let routing = svc.on_input(sid(1), "login alice", &FakeBackend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let routing = input(&mut svc, sid(1), "login alice", &FakeBackend).await;
         let Routing::Login { outputs, .. } = routing else {
             panic!("expected Login routing");
         };
@@ -587,10 +758,10 @@ mod tests {
     #[tokio::test]
     async fn puppet_creation_coalesces_created_and_entered_into_one_block() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let _ = svc.on_input(sid(1), "login alice", &FakeBackend).await;
-        let _ = svc.on_input(sid(1), "hunter2", &FakeBackend).await;
-        let routing = svc.on_input(sid(1), "new Hero", &FakeBackend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let _ = input(&mut svc, sid(1), "login alice", &FakeBackend).await;
+        let _ = input(&mut svc, sid(1), "hunter2", &FakeBackend).await;
+        let routing = input(&mut svc, sid(1), "new Hero", &FakeBackend).await;
         let Routing::Login { outputs, .. } = routing else {
             panic!("expected Login routing");
         };
@@ -611,9 +782,9 @@ mod tests {
     #[tokio::test]
     async fn a_full_login_reaches_in_world() {
         let mut svc = SessionService::new("WELCOME", Locale::EN);
-        svc.connect(sid(1));
+        svc.connect(sid(1), peer("192.0.2.1"));
         for line in ["login alice", "hunter2", "play arden"] {
-            let routing = svc.on_input(sid(1), line, &FakeBackend).await;
+            let routing = input(&mut svc, sid(1), line, &FakeBackend).await;
             assert!(
                 matches!(routing, Routing::Login { close: false, .. }),
                 "expected an open Login routing on {line:?}, got {routing:?}"
@@ -621,7 +792,7 @@ mod tests {
         }
         // Now in-world: further input routes to the pipeline.
         assert!(matches!(
-            svc.on_input(sid(1), "look", &FakeBackend).await,
+            input(&mut svc, sid(1), "look", &FakeBackend).await,
             Routing::InWorld
         ));
     }
@@ -629,9 +800,9 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_password_stays_pre_login() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let _ = svc.on_input(sid(1), "login alice", &FakeBackend).await;
-        let routing = svc.on_input(sid(1), "wrong", &FakeBackend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let _ = input(&mut svc, sid(1), "login alice", &FakeBackend).await;
+        let routing = input(&mut svc, sid(1), "wrong", &FakeBackend).await;
         assert!(
             matches!(routing, Routing::Login { close: false, .. }),
             "expected an open Login routing, got {routing:?}"
@@ -648,7 +819,7 @@ mod tests {
         );
         // Still pre-login: not routed to the pipeline.
         assert!(matches!(
-            svc.on_input(sid(1), "look", &FakeBackend).await,
+            input(&mut svc, sid(1), "look", &FakeBackend).await,
             Routing::Login { .. }
         ));
     }
@@ -658,9 +829,9 @@ mod tests {
     async fn a_successful_login_logs_the_account_id_and_no_credentials() {
         let mut service = SessionService::new("welcome", Locale::EN);
         let session = sid(9);
-        service.connect(session);
-        let _ = service.on_input(session, "login alice", &FakeBackend).await;
-        let _ = service.on_input(session, "hunter2", &FakeBackend).await;
+        service.connect(session, peer("192.0.2.1"));
+        let _ = input(&mut service, session, "login alice", &FakeBackend).await;
+        let _ = input(&mut service, session, "hunter2", &FakeBackend).await;
 
         assert!(logs_contain("login authenticated"));
         // The never-log rule (design §6): credentials and usernames stay out.
@@ -673,11 +844,9 @@ mod tests {
     async fn a_failed_login_logs_the_rejection_without_the_password() {
         let mut service = SessionService::new("welcome", Locale::EN);
         let session = sid(10);
-        service.connect(session);
-        let _ = service.on_input(session, "login alice", &FakeBackend).await;
-        let _ = service
-            .on_input(session, "wrong-password", &FakeBackend)
-            .await;
+        service.connect(session, peer("192.0.2.1"));
+        let _ = input(&mut service, session, "login alice", &FakeBackend).await;
+        let _ = input(&mut service, session, "wrong-password", &FakeBackend).await;
 
         assert!(logs_contain("login rejected"));
         assert!(!logs_contain("wrong-password"));
@@ -686,12 +855,12 @@ mod tests {
     #[tokio::test]
     async fn quit_closes_the_session() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let routing = svc.on_input(sid(1), "quit", &FakeBackend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let routing = input(&mut svc, sid(1), "quit", &FakeBackend).await;
         assert!(matches!(routing, Routing::Login { close: true, .. }));
         // The session is gone; a later input is Unknown.
         assert!(matches!(
-            svc.on_input(sid(1), "hi", &FakeBackend).await,
+            input(&mut svc, sid(1), "hi", &FakeBackend).await,
             Routing::Unknown
         ));
     }
@@ -700,7 +869,7 @@ mod tests {
     async fn input_for_an_unknown_session_is_unknown() {
         let mut svc = SessionService::new("W", Locale::EN);
         assert!(matches!(
-            svc.on_input(sid(7), "hi", &FakeBackend).await,
+            input(&mut svc, sid(7), "hi", &FakeBackend).await,
             Routing::Unknown
         ));
     }
@@ -722,8 +891,8 @@ mod tests {
     #[tokio::test]
     async fn login_flow_emits_echo_changes_around_the_password() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let routing = svc.on_input(sid(1), "login alice", &FakeBackend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let routing = input(&mut svc, sid(1), "login alice", &FakeBackend).await;
         assert_eq!(echoes_of(&routing), vec![EchoMode::Suppressed]);
         // The suppression must precede the rendered password prompt.
         let Routing::Login { outputs, .. } = &routing else {
@@ -734,15 +903,15 @@ mod tests {
             "echo change must come before the prompt, got {outputs:?}"
         );
 
-        let routing = svc.on_input(sid(1), "hunter2", &FakeBackend).await;
+        let routing = input(&mut svc, sid(1), "hunter2", &FakeBackend).await;
         assert_eq!(echoes_of(&routing), vec![EchoMode::Enabled]);
     }
 
     #[tokio::test]
     async fn non_password_input_emits_no_echo_changes() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let routing = svc.on_input(sid(1), "help", &FakeBackend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let routing = input(&mut svc, sid(1), "help", &FakeBackend).await;
         assert_eq!(echoes_of(&routing), Vec::new());
     }
 
@@ -852,14 +1021,14 @@ mod tests {
     #[tokio::test]
     async fn binding_a_puppet_reports_the_bound_entity() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let pre = svc.on_input(sid(1), "login alice", &FakeBackend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let pre = input(&mut svc, sid(1), "login alice", &FakeBackend).await;
         assert!(
             matches!(pre, Routing::Login { .. }) && bound_of(&pre).is_none(),
             "a pre-bind line must not report a binding, got {pre:?}"
         );
-        let _ = svc.on_input(sid(1), "hunter2", &FakeBackend).await;
-        let routing = svc.on_input(sid(1), "play arden", &FakeBackend).await;
+        let _ = input(&mut svc, sid(1), "hunter2", &FakeBackend).await;
+        let routing = input(&mut svc, sid(1), "play arden", &FakeBackend).await;
         assert!(
             matches!(routing, Routing::Login { close: false, .. }),
             "expected an open Login routing, got {routing:?}"
@@ -876,10 +1045,10 @@ mod tests {
     async fn a_successful_enter_resolves_the_puppet_exactly_once() {
         let backend = CountingBackend::default();
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
-        let _ = svc.on_input(sid(1), "login alice", &backend).await;
-        let _ = svc.on_input(sid(1), "hunter2", &backend).await;
-        let routing = svc.on_input(sid(1), "play arden", &backend).await;
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let _ = input(&mut svc, sid(1), "login alice", &backend).await;
+        let _ = input(&mut svc, sid(1), "hunter2", &backend).await;
+        let routing = input(&mut svc, sid(1), "play arden", &backend).await;
         assert!(bound_of(&routing).is_some(), "the enter must bind");
         assert_eq!(
             backend.resolves.load(std::sync::atomic::Ordering::SeqCst),
@@ -891,8 +1060,145 @@ mod tests {
     #[tokio::test]
     async fn binding_of_is_none_pre_login() {
         let mut svc = SessionService::new("W", Locale::EN);
-        svc.connect(sid(1));
+        svc.connect(sid(1), peer("192.0.2.1"));
         assert!(svc.binding_of(sid(1)).is_none());
         assert!(svc.binding_of(sid(2)).is_none());
+    }
+
+    fn pending_of(routing: Routing) -> Option<PendingEffect> {
+        match routing {
+            Routing::Login { pending, .. } => pending,
+            Routing::InWorld | Routing::Unknown => None,
+        }
+    }
+
+    fn authentications(backend: &CountingBackend) -> usize {
+        backend
+            .authentications
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[tokio::test]
+    async fn on_input_hands_out_the_auth_effect_without_calling_the_backend() {
+        let mut svc = SessionService::new("W", Locale::EN);
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let now = Instant::now();
+        let _ = svc.on_input(sid(1), "login alice", now);
+        let pending = pending_of(svc.on_input(sid(1), "hunter2", now));
+        assert!(pending.is_some(), "the password must hand out an effect");
+    }
+
+    #[tokio::test]
+    async fn sixth_login_attempt_is_refused_without_reaching_the_backend() {
+        let backend = CountingBackend::default();
+        let mut svc = SessionService::new("W", Locale::EN);
+        svc.connect(sid(1), peer("203.0.113.7"));
+        for attempt in 0..5 {
+            let _ = input(&mut svc, sid(1), "login alice", &backend).await;
+            let Routing::Login { outputs, .. } = input(&mut svc, sid(1), "wrong", &backend).await
+            else {
+                panic!("expected Login routing on attempt {attempt}");
+            };
+            assert!(login_text_of(&outputs).contains("Login failed"));
+        }
+        let _ = input(&mut svc, sid(1), "login alice", &backend).await;
+        let routing = svc.on_input(sid(1), "wrong", Instant::now());
+        let Routing::Login {
+            outputs, pending, ..
+        } = routing
+        else {
+            panic!("expected Login routing");
+        };
+        assert!(pending.is_none(), "a refused attempt hands out no effect");
+        assert!(
+            login_text_of(&outputs).contains("Too many login attempts"),
+            "got: {}",
+            login_text_of(&outputs)
+        );
+        assert_eq!(authentications(&backend), 5);
+    }
+
+    #[tokio::test]
+    async fn a_second_source_is_not_limited() {
+        let backend = CountingBackend::default();
+        let mut svc = SessionService::new("W", Locale::EN);
+        svc.connect(sid(1), peer("203.0.113.7"));
+        svc.connect(sid(2), peer("198.51.100.1"));
+        for _ in 0..5 {
+            let _ = input(&mut svc, sid(1), "login alice", &backend).await;
+            let _ = input(&mut svc, sid(1), "wrong", &backend).await;
+        }
+        let now = Instant::now();
+        let _ = svc.on_input(sid(2), "login alice", now);
+        assert!(pending_of(svc.on_input(sid(2), "hunter2", now)).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_registration_costs_one_attempt() {
+        let backend = CountingBackend::default();
+        let mut svc = SessionService::new("W", Locale::EN);
+        svc.connect(sid(1), peer("203.0.113.7"));
+        svc.connect(sid(2), peer("203.0.113.7"));
+        for line in ["register bob", "pw-123!", "pw-123!"] {
+            let _ = input(&mut svc, sid(1), line, &backend).await;
+        }
+        for _ in 0..4 {
+            let _ = input(&mut svc, sid(2), "login alice", &backend).await;
+            let _ = input(&mut svc, sid(2), "wrong", &backend).await;
+        }
+        assert_eq!(authentications(&backend), 4, "four logins after one registration pass");
+        let _ = input(&mut svc, sid(2), "login alice", &backend).await;
+        let Routing::Login { outputs, .. } = input(&mut svc, sid(2), "wrong", &backend).await else {
+            panic!("expected Login routing");
+        };
+        assert!(login_text_of(&outputs).contains("Too many login attempts"));
+    }
+
+    #[tokio::test]
+    async fn a_second_session_is_served_while_the_first_is_pending() {
+        let mut svc = SessionService::new("W", Locale::EN);
+        svc.connect(sid(1), peer("192.0.2.1"));
+        svc.connect(sid(2), peer("192.0.2.2"));
+        let now = Instant::now();
+        let _ = svc.on_input(sid(1), "login alice", now);
+        let held = pending_of(svc.on_input(sid(1), "wrong", now)).expect("auth effect");
+
+        let Routing::Login { outputs, .. } = svc.on_input(sid(2), "help", now) else {
+            panic!("expected Login routing");
+        };
+        assert!(!login_text_of(&outputs).is_empty(), "session 2 must be answered");
+
+        let Routing::Login { outputs, .. } = svc.on_effect(held.run(&FakeBackend).await, now)
+        else {
+            panic!("expected Login routing");
+        };
+        assert!(login_text_of(&outputs).contains("Login failed"));
+    }
+
+    #[tokio::test]
+    async fn a_result_for_a_disconnected_session_is_dropped() {
+        let mut svc = SessionService::new("W", Locale::EN);
+        svc.connect(sid(1), peer("192.0.2.1"));
+        let now = Instant::now();
+        let _ = svc.on_input(sid(1), "login alice", now);
+        let held = pending_of(svc.on_input(sid(1), "hunter2", now)).expect("auth effect");
+        svc.disconnect(sid(1));
+        assert!(matches!(
+            svc.on_effect(held.run(&FakeBackend).await, now),
+            Routing::Unknown
+        ));
+    }
+
+    #[tokio::test]
+    #[traced_test]
+    async fn a_rate_limited_attempt_logs_no_ip() {
+        let mut svc = SessionService::new("W", Locale::EN);
+        svc.connect(sid(1), peer("203.0.113.7"));
+        for _ in 0..6 {
+            let _ = input(&mut svc, sid(1), "login alice", &FakeBackend).await;
+            let _ = input(&mut svc, sid(1), "wrong", &FakeBackend).await;
+        }
+        assert!(logs_contain("rate-limited"));
+        assert!(!logs_contain("203.0.113.7"));
     }
 }
