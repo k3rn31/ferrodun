@@ -1083,17 +1083,16 @@
 
 
 <h1 id="color-styling-palettekdl">Color &amp; styling (<code>palette.kdl</code>)<a class="headerlink" href="#color-styling-palettekdl" title="Permanent link">&para;</a></h1>
-<p>Ferrodun treats color as a <strong>render-time concern</strong>. Builders never write raw
-terminal escape codes; you author <em>meaning</em> — a semantic role, or a named color —
-and the engine compiles it to whatever each player's client can display. This
-page covers the two things a builder controls: the <strong>palette</strong> and the <strong>markup</strong>
-you put in room fields.</p>
+<p>Builders never write raw terminal escape codes. You write a semantic role or
+a named color, and the engine compiles it to whatever each player's client
+can display. This page covers the two things a builder controls: the
+palette, and the markup you put in room fields.</p>
 <h2 id="the-palette">The palette<a class="headerlink" href="#the-palette" title="Permanent link">&para;</a></h2>
-<p>A <strong>palette</strong> maps semantic roles (like <code>error</code> or <code>say</code>) and named colors (like
+<p>A palette maps semantic roles (like <code>error</code> or <code>say</code>) and named colors (like
 <code>cyan</code>) to concrete 24-bit colors and attributes. The engine ships a built-in
-<strong>baseline</strong> palette, so you do not need a palette file at all. To restyle the
-game, drop a <code>palette.kdl</code> in your tenant folder; everything you declare there is
-layered on top of the baseline.</p>
+baseline palette, so you do not need a palette file at all. To restyle the
+game, put a <code>palette.kdl</code> in your tenant folder; everything you declare there
+is layered on top of the baseline.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>// palette.kdl
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>// Named colors: reusable, referenced by builder markup and roles.
@@ -1107,22 +1106,22 @@ layered on top of the baseline.</p>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>role &quot;say&quot;    fg=&quot;moss&quot;
 </code></pre></div>
 <ul>
-<li><strong>Colors</strong> are authored as <code>#rrggbb</code> (24-bit). A named color may be referenced
-  by markup (<code>{fg=flame}</code>) and by roles.</li>
-<li><strong>Roles</strong> take <code>fg=…</code> / <code>bg=…</code> (a <code>#rrggbb</code> literal <em>or</em> the name of a color)
-  and the attribute flags <code>bold</code> / <code>italic</code> / <code>underline</code> / <code>blink</code> / <code>reverse</code>,
-  written with KDL 2.0 keyword booleans: <code>bold=#true</code>.</li>
-<li>Anything you declare <strong>overrides or extends</strong> the baseline; anything you leave
+<li>Colors are written as <code>#rrggbb</code> (24-bit). Markup (<code>{fg=flame}</code>) and roles
+  can both refer to a named color.</li>
+<li>Roles take <code>fg=…</code> / <code>bg=…</code> (a <code>#rrggbb</code> literal or the name of a color)
+  and the attribute flags <code>bold</code> / <code>italic</code> / <code>underline</code> / <code>blink</code> /
+  <code>reverse</code>, written with KDL 2.0 keyword booleans: <code>bold=#true</code>.</li>
+<li>Anything you declare overrides or extends the baseline. Anything you leave
   out keeps its baseline value.</li>
 </ul>
-<p>The baseline defines, at minimum, the roles <code>error</code>, <code>system</code>, <code>alert</code>,
+<p>The baseline defines at least the roles <code>error</code>, <code>system</code>, <code>alert</code>,
 <code>prompt</code>, <code>say</code>, <code>emote</code>, and <code>tell</code>, plus the sixteen standard named colors
 (<code>black</code>, <code>red</code>, …, <code>bright_white</code>). Overriding a role restyles all of the
-engine's output in that category — for example, repaint every <code>say</code> line by
-overriding the <code>say</code> role rather than editing any command.</p>
+engine's output in that category. For example, to repaint every <code>say</code> line,
+override the <code>say</code> role; you don't edit any command.</p>
 <h2 id="styling-room-fields">Styling room fields<a class="headerlink" href="#styling-room-fields" title="Permanent link">&para;</a></h2>
-<p>Room <code>title</code> and <code>description</code> fields accept a compact markup. What you may use
-depends on the field — <strong>the engine decides per field</strong>:</p>
+<p>Room <code>title</code> and <code>description</code> fields accept a compact markup. The engine
+decides which markup each field allows:</p>
 <table>
 <thead>
 <tr>
@@ -1134,8 +1133,8 @@ depends on the field — <strong>the engine decides per field</strong>:</p>
 <tbody>
 <tr>
 <td><code>title</code></td>
-<td><strong>bold</strong></td>
-<td>none — the title is simply bold</td>
+<td>bold</td>
+<td>none; the title is always bold</td>
 </tr>
 <tr>
 <td><code>description</code></td>
@@ -1151,37 +1150,37 @@ depends on the field — <strong>the engine decides per field</strong>:</p>
 </code></pre></div>
 <p>The markup tags:</p>
 <ul>
-<li><code>{fg=&lt;name&gt;}</code> … <code>{/}</code> — foreground color. <code>&lt;name&gt;</code> must be a <strong>palette color
-  name</strong> (raw <code>#hex</code> is not accepted in field markup, so every color stays
-  palette-curated and restyleable).</li>
-<li><code>{bg=&lt;name&gt;}</code> … <code>{/}</code> — background color.</li>
-<li><code>{b}</code> / <code>{i}</code> / <code>{u}</code> … <code>{/}</code> — bold / italic / underline.</li>
-<li><code>{/}</code> closes the nearest open tag; tags may nest.</li>
-<li>A literal brace is written <code>{{</code> or <code>}}</code>.</li>
+<li><code>{fg=&lt;name&gt;}</code> … <code>{/}</code>: foreground color. <code>&lt;name&gt;</code> must be a palette color
+  name. Field markup does not accept raw <code>#hex</code>, so every color comes from
+  the palette and can be restyled there.</li>
+<li><code>{bg=&lt;name&gt;}</code> … <code>{/}</code>: background color.</li>
+<li><code>{b}</code> / <code>{i}</code> / <code>{u}</code> … <code>{/}</code>: bold / italic / underline.</li>
+<li><code>{/}</code> closes the nearest open tag. Tags may nest.</li>
+<li>Write a literal brace as <code>{{</code> or <code>}}</code>.</li>
 </ul>
-<p>If you use a tag a field does not allow, or name a color the palette does not
-define, the engine <strong>does not fail to load</strong> — it keeps your text, drops the
-unknown styling, and logs a warning so you can spot the typo. Malformed markup
-(an unterminated tag) is likewise kept as literal text with a warning.</p>
+<p>If you use a tag a field does not allow, or name a color the palette does
+not define, the world still loads. The engine keeps your text, drops the
+unknown styling, and logs a warning so you can find the typo. Malformed
+markup (an unterminated tag) is also kept as literal text with a warning.</p>
 <div class="admonition note">
 <p class="admonition-title">Builder text is trusted</p>
 <p>Markup in builder-authored files is compiled normally. Markup typed by
-<em>players</em> is a separate, locked-down path (it is escaped by default), so
+players goes through a separate path that escapes it by default, so
 players cannot inject styling into other players' output.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Color renders at 16-color ANSI for now</p>
-<p>Everything above — palette roles, named colors, and markup — is parsed,
-validated, and compiled, and the live output path renders it: every
-session's output is delivered as ANSI escape sequences, so <strong>players see
-color and attributes</strong>, at the tenant's default tier.</p>
-<p>Per-tier color delivery (mono / ansi16 / xterm256 / truecolor, with
-deterministic downsampling from the truecolor you author) is implemented
-in the engine, but every session currently renders at the fixed tenant
-default tier (<code>ansi16</code>) — per-client tier negotiation (256-color and
-truecolor detection) is not implemented yet. See <a href="../../architecture/rendering/">Rendering &amp;
-color</a> for the mechanism and exactly what
-is and isn't connected.</p>
+<p>The engine parses, validates, and compiles palette roles, named colors,
+and markup, and the live output path renders them. Every session's
+output is sent as ANSI escape sequences, so players see color and
+attributes at the tenant's default tier.</p>
+<p>The engine can deliver color at four tiers (mono, ansi16, xterm256,
+truecolor) and downsamples the truecolor you write deterministically.
+Every session currently renders at the fixed tenant default tier
+(<code>ansi16</code>), because per-client tier negotiation (detecting 256-color and
+truecolor clients) is not implemented yet. See <a href="../../architecture/rendering/">Rendering &amp;
+color</a> for the mechanism and for which
+parts are connected.</p>
 </div>
 
 

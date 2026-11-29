@@ -949,10 +949,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#authoring-compilation-live" class="md-nav__link">
+  <a href="#authoring-and-compilation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Authoring &amp; compilation — live
+        Authoring and compilation
       
     </span>
   </a>
@@ -960,10 +960,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#delivery-to-the-terminal-live" class="md-nav__link">
+  <a href="#delivery-to-the-terminal" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Delivery to the terminal — live
+        Delivery to the terminal
       
     </span>
   </a>
@@ -971,10 +971,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#line-discipline-live" class="md-nav__link">
+  <a href="#line-discipline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Line discipline — live
+        Line discipline
       
     </span>
   </a>
@@ -1063,10 +1063,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#authoring-compilation-live" class="md-nav__link">
+  <a href="#authoring-and-compilation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Authoring &amp; compilation — live
+        Authoring and compilation
       
     </span>
   </a>
@@ -1074,10 +1074,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#delivery-to-the-terminal-live" class="md-nav__link">
+  <a href="#delivery-to-the-terminal" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Delivery to the terminal — live
+        Delivery to the terminal
       
     </span>
   </a>
@@ -1085,10 +1085,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#line-discipline-live" class="md-nav__link">
+  <a href="#line-discipline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Line discipline — live
+        Line discipline
       
     </span>
   </a>
@@ -1127,61 +1127,60 @@
 
 
 <h1 id="rendering-color">Rendering &amp; color<a class="headerlink" href="#rendering-color" title="Permanent link">&para;</a></h1>
-<p>This page describes, in current-state terms, how styled text is authored and
-compiled, and how (and how not) it currently reaches a player's terminal.</p>
-<h2 id="authoring-compilation-live">Authoring &amp; compilation — live<a class="headerlink" href="#authoring-compilation-live" title="Permanent link">&para;</a></h2>
+<p>This page explains how styled text is written and compiled, and how it
+reaches a player's terminal.</p>
+<h2 id="authoring-and-compilation">Authoring and compilation<a class="headerlink" href="#authoring-and-compilation" title="Permanent link">&para;</a></h2>
 <p>Builders never write terminal escape codes. Room <code>title</code> and <code>description</code>
 fields accept a compact <code>{tag}…{/}</code> markup (see <a href="../../building/styling/">Color &amp;
-styling</a>); at world load, <code>mud-core</code>'s markup
+styling</a>). At world load, <code>mud-core</code>'s markup
 compiler (<code>mud-core/src/text/markup.rs</code>) parses that markup and resolves any
-named color or role against the tenant's <code>Palette</code>, producing flat
-<code>StyledText</code> — a sequence of spans, each carrying its own resolved style.
-Malformed or unknown tags never abort loading: the inner text is kept and a
-diagnostic is recorded.</p>
-<p>The command pipeline follows the same model at runtime: a handler's reply is
-assembled as <code>StyledText</code>, tagging spans with semantic roles (<code>error</code>,
-<code>say</code>, <code>emote</code>, …) rather than concrete colors, so a palette override
-restyles a whole category of output without touching any handler code.</p>
-<h2 id="delivery-to-the-terminal-live">Delivery to the terminal — live<a class="headerlink" href="#delivery-to-the-terminal-live" title="Permanent link">&para;</a></h2>
-<p><code>mud-net</code> has a complete, unit-tested renderer for turning <code>StyledText</code> into
-ANSI escapes for a session's color tier, and it is wired into the live
-output path end-to-end:</p>
+named color or role against the tenant's <code>Palette</code>. The result is flat
+<code>StyledText</code>: a sequence of spans, each carrying its own resolved style.
+Malformed or unknown tags never abort loading; the compiler keeps the inner
+text and records a diagnostic.</p>
+<p>The command pipeline works the same way at runtime. A handler builds its
+reply as <code>StyledText</code> and tags spans with semantic roles (<code>error</code>, <code>say</code>,
+<code>emote</code>, …) instead of concrete colors, so a palette override restyles a
+whole category of output without any change to handler code.</p>
+<h2 id="delivery-to-the-terminal">Delivery to the terminal<a class="headerlink" href="#delivery-to-the-terminal" title="Permanent link">&para;</a></h2>
+<p><code>mud-net</code> has a unit-tested renderer that turns <code>StyledText</code> into ANSI
+escapes for a session's color tier, and it is connected to the live output
+path:</p>
 <ul>
-<li><strong><code>crates/mud-net/src/tier.rs</code></strong> defines <code>Tier</code> (<code>Mono</code> / <code>Ansi16</code> /
+<li><code>crates/mud-net/src/tier.rs</code> defines <code>Tier</code> (<code>Mono</code> / <code>Ansi16</code> /
   <code>Xterm256</code> / <code>Truecolor</code>) and <code>resolve_tier</code>, which forces <code>Mono</code> when
   <code>NO_COLOR</code> is set and otherwise falls back to the tenant default
-  (<code>DEFAULT_TENANT_TIER = Tier::Ansi16</code>). The <code>NO_COLOR</code> input is not yet
-  wired to any client signal, so every live session currently calls it with
-  <code>false</code>.</li>
-<li><strong><code>crates/mud-net/src/convert.rs</code></strong> downsamples a resolved <code>Style</code> to the
+  (<code>DEFAULT_TENANT_TIER = Tier::Ansi16</code>). No client signal sets the
+  <code>NO_COLOR</code> input yet, so every live session currently passes <code>false</code>.</li>
+<li><code>crates/mud-net/src/convert.rs</code> downsamples a resolved <code>Style</code> to the
   target tier's representation.</li>
-<li><strong><code>crates/mud-net/src/render.rs</code></strong>'s <code>render()</code> walks a <code>StyledText</code>'s
+<li><code>render()</code> in <code>crates/mud-net/src/render.rs</code> walks a <code>StyledText</code>'s
   spans, resolves each span's role against the session's <code>Palette</code>, and
-  emits the tier-appropriate escape sequence around each span's text —
-  attributes (bold/italic/underline) are preserved even under <code>Mono</code>, where
-  only color is dropped.</li>
+  writes the escape sequence for the tier around each span's text. Under
+  <code>Mono</code> only color is dropped; bold, italic, and underline are kept.</li>
 </ul>
-<p>The engine's route to a session — <code>crates/mud-engine/src/pipeline.rs</code>'s
-<code>Pipeline::dispatch</code> — passes every reply and broadcast through as
-<code>StyledText</code>, unflattened. It crosses the IPC boundary inside
-<code>WorldFrame::Output</code> (<code>OutputText</code> now wraps <code>StyledText</code>). The gateway's
-per-connection task — the one place where escape sequences are generated —
-renders it via <code>mud_net::render</code> against the tenant's <code>Palette</code> before
-telnet encoding. Every session currently renders at the tenant default tier
-(<code>ansi16</code>): per-session tier negotiation (TTYPE / terminal identification)
-is not implemented yet, so <code>resolve_tier</code> runs with no client signal. ANSI
-escapes survive the legacy-charset path too: the ASCII transliteration
-applied for non-UTF-8 clients shields escape sequences and transliterates
-only the text between them.</p>
-<h2 id="line-discipline-live">Line discipline — live<a class="headerlink" href="#line-discipline-live" title="Permanent link">&para;</a></h2>
-<p>The gateway owns how a block meets the socket: every output block is
-preceded by a blank line, a completed message block is terminated with
-CRLF, and a prompt block (<code>Password:</code>) is left unterminated so the cursor
-rests on the prompt line. Every block is followed by one EOR/GA prompt
-frame. Which treatment a block gets rides the wire as <code>OutputKind</code>
-(<code>Line</code> / <code>Prompt</code>) on <code>SessionOutput</code> in <code>mud-schema</code>; the engine
-classifies at the source (only the password and confirm prompts are
-prompts) and coalesces the output of one input line into a single block.</p>
+<p>On the engine side, <code>Pipeline::dispatch</code> in
+<code>crates/mud-engine/src/pipeline.rs</code> passes every reply and broadcast through
+as <code>StyledText</code>, without flattening it. It crosses the IPC boundary inside
+<code>WorldFrame::Output</code> (<code>OutputText</code> wraps <code>StyledText</code>). The gateway's
+per-connection task is the only place that generates escape sequences: it
+renders the text with <code>mud_net::render</code> against the tenant's <code>Palette</code>
+before telnet encoding. Every session currently renders at the tenant
+default tier (<code>ansi16</code>). Per-session tier negotiation (TTYPE, terminal
+identification) is not implemented yet, so <code>resolve_tier</code> runs with no
+client signal. ANSI escapes also survive the legacy-charset path: for
+non-UTF-8 clients, the ASCII transliteration skips escape sequences and
+transliterates only the text between them.</p>
+<h2 id="line-discipline">Line discipline<a class="headerlink" href="#line-discipline" title="Permanent link">&para;</a></h2>
+<p>The gateway decides how each block of output is written to the socket.
+Every output block is preceded by a blank line. A completed message block
+ends with CRLF, while a prompt block (<code>Password:</code>) is left unterminated so
+the cursor rests on the prompt line. Every block is followed by one EOR/GA
+prompt frame. The treatment a block gets travels over the wire as
+<code>OutputKind</code> (<code>Line</code> / <code>Prompt</code>) on <code>SessionOutput</code> in <code>mud-schema</code>. The
+engine sets it where the output is produced (only the password and confirm
+prompts are prompts) and joins the output of one input line into a single
+block.</p>
 <pre class="mermaid"><code>flowchart TD
     M["Builder markup&lt;br/&gt;+ palette roles"] --&gt; C["Compile at world load&lt;br/&gt;mud-core::text::markup"]
     C --&gt; ST[StyledText]
@@ -1192,10 +1191,10 @@ prompts) and coalesces the output of one input line into a single block.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../">Architecture overview</a></li>
-<li><a href="../engine/">Engine &amp; the tick loop</a> — where the render step sits in the
+<li><a href="../engine/">Engine &amp; the tick loop</a>: where the render step sits in the
   command pipeline.</li>
-<li><a href="../../building/styling/">Color &amp; styling</a> — the builder-facing palette and
-  markup syntax.</li>
+<li><a href="../../building/styling/">Color &amp; styling</a>: the palette and markup syntax
+  for builders.</li>
 </ul>
 
 

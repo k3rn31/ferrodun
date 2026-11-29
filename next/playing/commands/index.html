@@ -1205,9 +1205,9 @@
 
 
 <h1 id="player-commands">Player commands<a class="headerlink" href="#player-commands" title="Permanent link">&para;</a></h1>
-<p>These are the built-in commands every player can use. Type a command at the
-prompt and press enter. Commands match on a <strong>prefix</strong>, so <code>n</code> is enough for
-<code>north</code> and <code>inv</code> for <code>inventory</code>, as long as the prefix is unambiguous.</p>
+<p>Every player can use these built-in commands. Type a command at the prompt
+and press enter. Commands match on a prefix, so <code>n</code> is enough for <code>north</code> and
+<code>inv</code> for <code>inventory</code>, as long as the prefix is unambiguous.</p>
 <h2 id="looking-around">Looking around<a class="headerlink" href="#looking-around" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1226,12 +1226,12 @@ prompt and press enter. Commands match on a <strong>prefix</strong>, so <code>n<
 </tbody>
 </table>
 <h2 id="seeing-other-players">Seeing other players<a class="headerlink" href="#seeing-other-players" title="Permanent link">&para;</a></h2>
-<p>Players in your room appear in <code>look</code> on their own line — <code>Alice is here.</code>,
+<p><code>look</code> lists the players in your room on their own line: <code>Alice is here.</code>,
 or <code>Alice, Bob and Carol are here.</code> when several are present. Objects are
 listed separately under "Also here:".</p>
-<p>When a player logs in you'll see <code>Alice appears from nowhere.</code>; when they
-quit or lose their connection you'll see <code>Alice disappears.</code>. Walking
-between rooms is announced too (<code>Alice leaves north.</code> / <code>Alice arrives from
+<p>When a player logs in you see <code>Alice appears from nowhere.</code>, and when they
+quit or lose their connection you see <code>Alice disappears.</code>. Walking between
+rooms is announced as well (<code>Alice leaves north.</code> / <code>Alice arrives from
 south.</code>).</p>
 <h2 id="moving">Moving<a class="headerlink" href="#moving" title="Permanent link">&para;</a></h2>
 <table>
@@ -1275,9 +1275,9 @@ south.</code>).</p>
 </tr>
 </tbody>
 </table>
-<p>Moving shows you the room you arrive in. If there is no exit that way, you are
-told so and stay put. Other players in the room you leave see you depart, and
-those in the room you enter see you arrive.</p>
+<p>Moving shows you the room you arrive in. If there is no exit that way, the
+game tells you so and you stay put. Players in the room you leave see you
+depart, and players in the room you enter see you arrive.</p>
 <h2 id="talking">Talking<a class="headerlink" href="#talking" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1293,9 +1293,9 @@ those in the room you enter see you arrive.</p>
 </tr>
 </tbody>
 </table>
-<p>Everyone else in your room hears what you say. Your message is capped at 4 KiB.
-Terminal control codes you type are stripped, and any color markup is shown
-<strong>literally</strong> — you cannot inject styling or escape sequences into what
+<p>Everyone else in your room hears what you say. A message can be at most
+4 KiB. The game strips any terminal control codes you type and shows color
+markup literally, so you cannot inject styling or escape sequences into what
 others see.</p>
 <h2 id="whos-around-and-leaving">Who's around and leaving<a class="headerlink" href="#whos-around-and-leaving" title="Permanent link">&para;</a></h2>
 <table>
@@ -1344,13 +1344,14 @@ others see.</p>
 </tbody>
 </table>
 <h3 id="picking-the-right-object">Picking the right object<a class="headerlink" href="#picking-the-right-object" title="Permanent link">&para;</a></h3>
-<p>When more than one nearby object matches what you typed, you can disambiguate:</p>
+<p>When more than one nearby object matches what you typed, you can say which
+one you mean:</p>
 <ul>
-<li><strong>By number</strong> — <code>get sword.2</code> takes the <em>second</em> matching sword.</li>
-<li><strong>All of them</strong> — <code>get all coin</code> takes every matching coin.</li>
+<li>By number: <code>get sword.2</code> takes the second matching sword.</li>
+<li>All of them: <code>get all coin</code> takes every matching coin.</li>
 <li>Otherwise the game lists the matches with numbers and asks which you meant.
-  Just type the command again, more specifically — nothing is held waiting on
-  your answer.</li>
+  Type the command again, more specifically. The game does not wait for an
+  answer.</li>
 </ul>
 <p>Object names match on a prefix and ignore case, so <code>get gob</code> finds the goblin's
 loot bag if <code>gob</code> is unambiguous.</p>

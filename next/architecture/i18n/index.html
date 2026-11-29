@@ -975,10 +975,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#the-tlocale-key-args-seam" class="md-nav__link">
+  <a href="#the-tlocale-key-args-macro" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The t!(locale, key, args) seam
+        The t!(locale, key, args) macro
       
     </span>
   </a>
@@ -1061,10 +1061,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#the-tlocale-key-args-seam" class="md-nav__link">
+  <a href="#the-tlocale-key-args-macro" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The t!(locale, key, args) seam
+        The t!(locale, key, args) macro
       
     </span>
   </a>
@@ -1125,12 +1125,12 @@
 
 
 <h1 id="internationalization">Internationalization<a class="headerlink" href="#internationalization" title="Permanent link">&para;</a></h1>
-<p>Every engine-emitted player-facing string resolves through one seam — the
-<code>t!(locale, key, args)</code> macro over <code>mud-i18n</code>'s <code>translate()</code> — instead of
-being assembled inline as Rust string literals. A message is a single keyed
-template plus named arguments, so it can be translated or reordered without
-touching the call site.</p>
-<h2 id="the-tlocale-key-args-seam">The <code>t!(locale, key, args)</code> seam<a class="headerlink" href="#the-tlocale-key-args-seam" title="Permanent link">&para;</a></h2>
+<p>Every player-facing string the engine emits goes through one entry point,
+the <code>t!(locale, key, args)</code> macro over <code>mud-i18n</code>'s <code>translate()</code>. Strings
+are never assembled inline as Rust string literals. A message is a single
+keyed template plus named arguments, so it can be translated or reordered
+without touching the call site.</p>
+<h2 id="the-tlocale-key-args-macro">The <code>t!(locale, key, args)</code> macro<a class="headerlink" href="#the-tlocale-key-args-macro" title="Permanent link">&para;</a></h2>
 <p><code>t!</code> (<code>crates/mud-i18n/src/lib.rs</code>) takes a <code>Locale</code>, a <code>'static</code> key
 literal, and zero or more named arguments. It parses the key into a typed
 <code>MessageKey</code>, renders each argument value, and calls <code>translate()</code>
@@ -1146,27 +1146,27 @@ catalog (<code>Catalog::builtin()</code>). Argument values are interpolated into
     B --&gt;|hit| Out
     B --&gt;|miss| W["warn once&lt;br/&gt;emit literal key"]</code></pre>
 <ol>
-<li>The requested <code>(locale, key)</code> — a hit renders that locale's template.</li>
-<li><code>(en, key)</code> — a locale-specific miss silently falls back to the <code>en</code>
-   template. This is a normal hit, not a miss, and does <strong>not</strong> warn.</li>
-<li>The literal key text — reached only when the key is absent from <em>both</em>
-   the requested locale and <code>en</code>. This fallthrough emits a one-time
-   structured <code>tracing::warn!</code>, deduplicated per <code>(locale, key)</code> for the
-   life of the process, so a single misspelled key can't flood the log.</li>
+<li>The requested <code>(locale, key)</code>. A hit renders that locale's template.</li>
+<li><code>(en, key)</code>. If the locale has no template for the key, the <code>en</code>
+   template is used. This counts as a normal hit and does not warn.</li>
+<li>The literal key text, used only when the key is missing from both the
+   requested locale and <code>en</code>. This case emits a structured
+   <code>tracing::warn!</code> once per <code>(locale, key)</code> for the life of the process,
+   so a single misspelled key can't flood the log.</li>
 </ol>
 <h2 id="only-en-ships-today">Only <code>en</code> ships today<a class="headerlink" href="#only-en-ships-today" title="Permanent link">&para;</a></h2>
 <p>The built-in catalog (<code>crates/mud-i18n/src/catalog.rs</code>, <code>builtin_en</code>) holds
-one locale: <code>en</code>. There is no per-tenant catalog loading — every tenant
-resolves against the same static, in-memory table regardless of its
-configured <code>locale</code>. Setting a tenant's <code>locale</code> to anything other than
-<code>en</code> still renders correct English text via step 2 of the fallback above,
-silently; nothing breaks, but no other language is actually available yet.</p>
+one locale: <code>en</code>. Tenants cannot load their own catalogs; every tenant
+resolves against the same static, in-memory table whatever its configured
+<code>locale</code>. A tenant whose <code>locale</code> is not <code>en</code> still gets correct English
+text through step 2 above, without any warning, because no other language
+exists yet.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../">Architecture overview</a></li>
-<li><a href="../../building/localization/">Building → Localization</a> — the
-  operator/builder view of the <code>locale</code> config key and what a non-English
-  setting does today.</li>
+<li><a href="../../building/localization/">Building → Localization</a>: the
+  operator and builder view of the <code>locale</code> config key and what a
+  non-English setting does today.</li>
 </ul>
 
 

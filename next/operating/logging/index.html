@@ -994,8 +994,8 @@
 
 
 <h1 id="logging">Logging<a class="headerlink" href="#logging" title="Permanent link">&para;</a></h1>
-<p><code>mudd</code> writes structured logs to stdout via <code>tracing</code>. Two knobs control the
-stream:</p>
+<p><code>mudd</code> writes structured logs to stdout via <code>tracing</code>. Two settings control
+the stream:</p>
 <table>
 <thead>
 <tr>
@@ -1020,28 +1020,29 @@ stream:</p>
 </tr>
 </tbody>
 </table>
-<p><code>RUST_LOG</code> is the standard <code>tracing</code> filter and is read directly from the
-environment. The <strong>log format</strong> is a server-wide configuration value like
-<code>rate</code> and <code>burst</code>, so it follows the same precedence — lowest to highest:
+<p><code>RUST_LOG</code> is the standard <code>tracing</code> filter, read directly from the
+environment. The log format is a server-wide configuration value like
+<code>rate</code> and <code>burst</code>, so it follows the same precedence, lowest to highest:
 built-in default, <code>log_format</code> in <code>config.toml</code>, the <code>MUDD_LOG_FORMAT</code>
 environment variable, then the <code>--log-format</code> command-line flag. For example,
 <code>--log-format json</code> or <code>MUDD_LOG_FORMAT=json</code> switches the stream to
 line-delimited JSON for a log aggregator.</p>
 <p>What the levels mean:</p>
 <ul>
-<li><strong>error</strong> — the operator must act: a database or IPC failure, a fatal
-  tenant task exit.</li>
-<li><strong>warn</strong> — world <em>content</em> is broken but degraded gracefully: a missing
-  i18n key, a bad markup tag, an unknown style role. Fix the content.</li>
-<li><strong>info</strong> — boot/shutdown heartbeat only. A healthy server is nearly
-  silent at <code>info</code>: a few lines per tenant at startup, then nothing.</li>
-<li><strong>debug</strong> — per-session diagnostics: connections, logins, command
-  dispatch, IPC handshakes.</li>
-<li><strong>trace</strong> — the per-tick firehose.</li>
+<li><code>error</code>: the operator must act. Examples are a database or IPC failure, or
+  a fatal tenant task exit.</li>
+<li><code>warn</code>: world content is broken, and the server worked around it. Examples
+  are a missing i18n key, a bad markup tag, or an unknown style role. Fix the
+  content.</li>
+<li><code>info</code>: boot and shutdown only. A healthy server logs a few lines per
+  tenant at startup and then nothing at this level.</li>
+<li><code>debug</code>: per-session diagnostics such as connections, logins, command
+  dispatch, and IPC handshakes.</li>
+<li><code>trace</code>: everything that happens on each tick.</li>
 </ul>
 <p>Every line is tagged with the owning <code>tenant</code> and, where applicable,
-<code>session_id</code>, so one tenant's traffic can be filtered out of a
-multi-tenant process.</p>
+<code>session_id</code>, so you can filter one tenant's traffic out of a multi-tenant
+process.</p>
 
 
 

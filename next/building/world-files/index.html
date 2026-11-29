@@ -1105,9 +1105,10 @@
 
 
 <h1 id="world-files">World files<a class="headerlink" href="#world-files" title="Permanent link">&para;</a></h1>
-<p>A Ferrodun game lives in a <strong>tenant folder</strong>: a directory holding the tenant's
-configuration, its rooms, and its welcome banner. Builders author all of this as
-plain text — <a href="https://kdl.dev">KDL</a> for structure and a small TOML config.</p>
+<p>A Ferrodun game lives in a tenant folder: a directory holding the tenant's
+configuration, its rooms, and its welcome banner. Builders write all of it as
+plain text, using <a href="https://kdl.dev">KDL</a> for structure and a small TOML
+config.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>my-game/
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  config.toml        # tenant configuration
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  welcome.kdl        # the pre-login welcome banner
@@ -1119,38 +1120,38 @@ plain text — <a href="https://kdl.dev">KDL</a> for structure and a small TOML 
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>      region.kdl     # declares the region the keep&#39;s rooms belong to
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>      cellar.kdl
 </code></pre></div>
-<p>The two building blocks you author live on their own pages:</p>
+<p>Rooms and regions each have their own page:</p>
 <ul>
-<li><strong><a href="../rooms/">Rooms</a></strong> — the places players move through, written as <code>world/*.kdl</code>.</li>
-<li><strong><a href="../regions/">Regions</a></strong> — the named groups every room belongs to, declared by
-  a <code>region.kdl</code>. Every room lives inside a <strong>region folder</strong>; there are no room
-  files directly at the root of <code>world/</code>.</li>
+<li><a href="../rooms/">Rooms</a> are the places players move through, written as
+  <code>world/*.kdl</code>.</li>
+<li><a href="../regions/">Regions</a> are the named groups every room belongs to, each
+  declared by a <code>region.kdl</code>. Every room lives inside a region folder; room
+  files cannot sit directly at the root of <code>world/</code>.</li>
 </ul>
 <h2 id="tenant-configuration-configtoml">Tenant configuration (<code>config.toml</code>)<a class="headerlink" href="#tenant-configuration-configtoml" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">start_room</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;town_square&quot;</span><span class="w">  </span><span class="c1"># required: the slug of the room new players start in</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">banner</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;welcome.kdl&quot;</span><span class="w">  </span><span class="c1"># optional: banner file, relative to the tenant folder</span>
 </code></pre></div>
-<p>This file is the whole story for a tenant's configuration: each tenant is
-described entirely by the <code>config.toml</code> in its own folder. There are no
-environment-variable overrides for tenant settings, so nothing outside the
-folder can quietly change one tenant — or, in a multi-tenant server, all of
-them at once.</p>
+<p>The <code>config.toml</code> in a tenant's folder is that tenant's entire
+configuration. No environment variable overrides tenant settings, so nothing
+outside the folder can change one tenant, or every tenant in a multi-tenant
+server at once.</p>
 <h2 id="welcome-banner-welcomekdl">Welcome banner (<code>welcome.kdl</code>)<a class="headerlink" href="#welcome-banner-welcomekdl" title="Permanent link">&para;</a></h2>
 <p>The banner is shown to a connection before login. It is a single KDL node with one
 string:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>banner &quot;Welcome to Ferrodun.\nType `register` or `login`; `help` for commands.&quot;
 </code></pre></div>
 <h2 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h2>
-<p>Loading is strict, so mistakes surface at load with a clear, specific error
-naming the offending file or field rather than failing silently later.</p>
-<p>For <strong>rooms</strong>: a malformed KDL file, a duplicate slug, an exit to an unknown room,
-an unknown direction, an invalid slug, a room without a description, an
-unrecognized node or field (such as a misspelled <code>descriptipn</code>), a <code>banner</code> path
-that points outside the tenant folder, or a <code>start_room</code> that names no room all
-stop the load.</p>
-<p>For <strong>regions</strong>: a room covered by no <code>region.kdl</code>, a <code>region.kdl</code> at the <code>world/</code>
-root, a duplicate region slug, a nested <code>region.kdl</code>, or a manifest that does not
-declare exactly one region each stop the load.</p>
+<p>Loading is strict. A mistake stops the load with an error that names the
+file or field at fault.</p>
+<p>For rooms, the load stops on a malformed KDL file, a duplicate slug, an exit
+to an unknown room, an unknown direction, an invalid slug, a room without a
+description, an unrecognized node or field (such as a misspelled
+<code>descriptipn</code>), a <code>banner</code> path that points outside the tenant folder, or a
+<code>start_room</code> that names no room.</p>
+<p>For regions, the load stops on a room that no <code>region.kdl</code> covers, a
+<code>region.kdl</code> at the <code>world/</code> root, a duplicate region slug, a nested
+<code>region.kdl</code>, or a manifest that does not declare exactly one region.</p>
 
 
 

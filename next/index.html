@@ -1079,9 +1079,9 @@
 
 
 <h1 id="ferrodun">Ferrodun<a class="headerlink" href="#ferrodun" title="Permanent link">&para;</a></h1>
-<p><strong>Ferrodun is a pure-Rust MUD/MU* engine.</strong> A <code>mudd</code> process serves one or
-more tenants over telnet, each tenant an isolated stack with its own
-database and its own hand-authored world loaded from plain-text files.</p>
+<p>Ferrodun is a pure-Rust MUD/MU* engine. A <code>mudd</code> process serves one or
+more tenants over telnet. Each tenant is an isolated stack with its own
+database and its own hand-authored world, loaded from plain-text files.</p>
 <pre class="mermaid"><code>flowchart LR
     C[Telnet client] --&gt; S[mudd server]
     S --&gt; Wd[(Tenant world&lt;br/&gt;KDL rooms · regions · palette)]</code></pre>
@@ -1089,34 +1089,31 @@ database and its own hand-authored world loaded from plain-text files.</p>
 breakdown.</p>
 <h2 id="what-works-today">What works today<a class="headerlink" href="#what-works-today" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>A telnet server</strong> — <code>mudd</code> accepts telnet connections and serves one or
-  more tenants, each with its own isolated database and in-memory world.</li>
-<li><strong>The built-in player command set</strong> — login/registration, character
-  selection, and in-world movement and interaction. See <a href="playing/commands/">Playing →
+<li><code>mudd</code> accepts telnet connections and serves one or more tenants, each
+  with its own database and in-memory world.</li>
+<li>Players get a built-in command set: login and registration, character
+  selection, and movement and interaction in the world. See <a href="playing/commands/">Playing →
   Commands</a>.</li>
-<li><strong>KDL-authored worlds</strong> — rooms, exits, and regions are written as plain
-  KDL files and loaded with strict, specific error reporting. See <a href="building/world-files/">Building →
+<li>Builders write rooms, exits, and regions as plain KDL files. Loading is
+  strict and reports specific errors. See <a href="building/world-files/">Building →
   World files</a>.</li>
-<li><strong>A builder-authored color palette</strong> — room text can carry <code>{tag}…{/}</code>
-  markup resolved against a tenant's palette at world-load time. This is
-  currently an authoring-time feature: see <a href="architecture/rendering/">Architecture →
-  Rendering</a> for why players don't currently see
-  it rendered.</li>
-<li><strong>Per-tenant multi-tenancy</strong> — each tenant is a fully isolated stack (its
-  own database, its own in-memory world, its own listener); there is no
-  shared state between tenants.</li>
-<li><strong>English message rendering</strong> — all engine-emitted player-facing text
-  resolves through a single, translatable message-key seam, currently
-  populated with English only. See <a href="architecture/i18n/">Architecture →
+<li>Room text can carry <code>{tag}…{/}</code> markup, resolved against the tenant's
+  color palette when the world loads. Players see it as 16-color ANSI; see
+  <a href="architecture/rendering/">Architecture → Rendering</a> for how it is
+  delivered.</li>
+<li>Tenants share no state. Each one has its own database, in-memory world,
+  and listener.</li>
+<li>All player-facing text the engine emits goes through one translatable
+  message-key layer, which currently holds English only. See <a href="architecture/i18n/">Architecture →
   Internationalization</a>.</li>
 </ul>
 <h2 id="where-to-go-next">Where to go next<a class="headerlink" href="#where-to-go-next" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong><a href="playing/getting-started/">Playing</a></strong> — connect, log in, and play.</li>
-<li><strong><a href="building/world-files/">Building</a></strong> — author a tenant's world in KDL.</li>
-<li><strong><a href="operating/running-a-server/">Operating</a></strong> — run and configure a
-  <code>mudd</code> server.</li>
-<li><strong><a href="architecture/">Architecture</a></strong> — how the running server is put
+<li><a href="playing/getting-started/">Playing</a>: connect, log in, and play.</li>
+<li><a href="building/world-files/">Building</a>: write a tenant's world in KDL.</li>
+<li><a href="operating/running-a-server/">Operating</a>: run and configure a <code>mudd</code>
+  server.</li>
+<li><a href="architecture/">Architecture</a>: how the running server fits
   together.</li>
 </ul>
 

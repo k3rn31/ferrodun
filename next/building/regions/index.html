@@ -994,42 +994,40 @@
 
 
 <h1 id="regions-regionkdl">Regions (<code>region.kdl</code>)<a class="headerlink" href="#regions-regionkdl" title="Permanent link">&para;</a></h1>
-<p>A <strong>region</strong> is a named group of places — a town, a keep, a stretch of
-wilderness. Every room belongs to exactly one region, and <strong>regions are
-mandatory</strong>: you declare one by dropping a <code>region.kdl</code> file at the root of a
-subfolder of <code>world/</code>, and every room anywhere under that subfolder belongs to
+<p>A region is a named group of places, such as a town, a keep, or a stretch of
+wilderness. Every room belongs to exactly one region, and regions are
+mandatory. To declare one, put a <code>region.kdl</code> file at the root of a
+subfolder of <code>world/</code>. Every room anywhere under that subfolder belongs to
 it.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>// world/keep/region.kdl
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>region &quot;old_keep&quot; {
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    name &quot;The Old Keep&quot;   // optional display name
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>}
 </code></pre></div>
-<p>With this file in place, <code>world/keep/cellar.kdl</code> — and any other <a href="../rooms/">room</a>
-under <code>world/keep/</code> — belongs to the <code>old_keep</code> region. Even a single-region game
-needs one region folder; group your rooms under it (<code>world/town/</code>, etc.).</p>
-<p>A few rules keep regions predictable:</p>
+<p>With this file in place, <code>world/keep/cellar.kdl</code> and any other <a href="../rooms/">room</a>
+under <code>world/keep/</code> belong to the <code>old_keep</code> region. A game with only one
+region still needs a region folder; put your rooms under it (<code>world/town/</code>,
+etc.).</p>
+<p>The rules:</p>
 <ul>
-<li><strong>Every room must live in a region.</strong> A room not covered by any <code>region.kdl</code>
-  is rejected at load — there is no implicit fallback region. In particular, you
-  cannot place room files directly at the root of <code>world/</code>; put them inside a
-  region subfolder.</li>
-<li><strong>The slug is the identity, not the folder name.</strong> A region is named by the
-  slug inside its <code>region.kdl</code> (<code>old_keep</code>), never by the folder it lives in. You
-  can rename or move the folder freely without changing the region.</li>
-<li><strong>One region per folder subtree.</strong> All the rooms under a region's folder share
-  that region. Regions cannot nest: putting a <code>region.kdl</code> inside another
-  region's folder is rejected.</li>
-<li><strong>Slugs are unique.</strong> Two regions cannot share a slug.</li>
-<li><strong>The <code>world/</code> root is reserved.</strong> A <code>region.kdl</code> placed directly at the root
-  of <code>world/</code> is rejected; that slot is held for future world-wide region
-  defaults.</li>
+<li>Every room must live in a region. The loader rejects a room that no
+  <code>region.kdl</code> covers; there is no implicit fallback region. This means you
+  cannot put room files directly at the root of <code>world/</code>.</li>
+<li>A region is named by the slug inside its <code>region.kdl</code> (<code>old_keep</code>), never
+  by its folder. You can rename or move the folder without changing the
+  region.</li>
+<li>All the rooms under a region's folder share that region. Regions cannot
+  nest: a <code>region.kdl</code> inside another region's folder is rejected.</li>
+<li>Two regions cannot share a slug.</li>
+<li>A <code>region.kdl</code> placed directly at the root of <code>world/</code> is rejected. That
+  slot is reserved for future world-wide region defaults.</li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Who may edit a region</p>
-<p>Ferrodun does not manage builder permissions itself. Because each region is a
-self-contained folder, "who may edit this region" is simply a question of who
-can write to that directory — handle it with your filesystem or version
-control (for example, a <code>CODEOWNERS</code> entry per region folder).</p>
+<p>Ferrodun does not manage builder permissions. Each region is a
+self-contained folder, so whoever can write to that directory can edit
+the region. Control it with your filesystem or version control (for
+example, a <code>CODEOWNERS</code> entry per region folder).</p>
 </div>
 
 

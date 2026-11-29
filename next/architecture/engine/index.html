@@ -1105,26 +1105,25 @@
 
 
 <h1 id="engine-the-tick-loop">Engine &amp; the tick loop<a class="headerlink" href="#engine-the-tick-loop" title="Permanent link">&para;</a></h1>
-<p>This page describes, in current-state terms, how a tenant's world advances
-over time and how one player input line becomes a reply and (eventually) a
-world change.</p>
+<p>This page explains how a tenant's world advances over time, and how one
+player input line becomes a reply and, a tick later, a world change.</p>
 <h2 id="the-fixed-tick-scheduler">The fixed-tick scheduler<a class="headerlink" href="#the-fixed-tick-scheduler" title="Permanent link">&para;</a></h2>
 <p>Each tenant's world advances on a fixed cadence: <code>TICK_HZ = 20</code>
-(<code>TICK_PERIOD = 50ms</code>), pinned as constants in <code>mud-core</code>'s <code>Scheduler</code> and
-not tenant-configurable. The <code>Scheduler</code> itself is a deterministic,
-logical component — it holds a FIFO queue of <code>MutationCommand</code>s and a tick
-counter, but does not own a clock. The wall-clock driver lives in <code>mudd</code>
-(<code>world_loop.rs</code>), which runs a <code>tokio::time::interval(TICK_PERIOD)</code> and
-calls <code>Scheduler::tick</code> on every tick.</p>
+(<code>TICK_PERIOD = 50ms</code>). Both are constants in <code>mud-core</code>'s <code>Scheduler</code> and
+cannot be configured per tenant. The <code>Scheduler</code> is deterministic and has no
+clock of its own: it holds a FIFO queue of <code>MutationCommand</code>s and a tick
+counter. The wall-clock driver lives in <code>mudd</code> (<code>world_loop.rs</code>), which runs
+a <code>tokio::time::interval(TICK_PERIOD)</code> and calls <code>Scheduler::tick</code> on every
+tick.</p>
 <p>A <code>MutationCommand</code> pairs a primitive <code>Effect</code> with an optional
 <code>Precondition</code>. On each tick, <code>Scheduler::tick</code> drains the whole queue in
-arrival order and, for every command, evaluates its precondition against
-the current <code>World</code> at apply time: if it fails, the effect is skipped and a
-<code>PreconditionFailed</code> event is emitted instead of a partial effect being
-applied. Because the drain is single-threaded and strictly sequential,
-per-entity serialization and last-writer-wins fall out for free — two
-commands touching the same entity apply in submission order, and the
-second overwrites the first.</p>
+arrival order and checks each command's precondition against the current
+<code>World</code> at apply time. If the precondition fails, the effect is skipped and
+a <code>PreconditionFailed</code> event is emitted, so no partial effect is ever
+applied. The drain is single-threaded and strictly sequential, which gives
+per-entity serialization and last-writer-wins with no extra machinery: two
+commands touching the same entity apply in submission order, and the second
+overwrites the first.</p>
 <h2 id="the-command-pipeline">The command pipeline<a class="headerlink" href="#the-command-pipeline" title="Permanent link">&para;</a></h2>
 <p>A player input line runs through an ordered pipeline
 (<code>mud-engine</code>'s <code>Pipeline::dispatch</code>):</p>
@@ -1140,14 +1139,14 @@ second overwrites the first.</p>
 <li><strong>Render</strong> the reply immediately, in the same run, and emit it to the
    caller's session (and to any broadcast audience).</li>
 </ol>
-<p>The handler's <code>Effect</code>s are <em>not</em> applied inline. The pipeline hands them
+<p>The handler's <code>Effect</code>s are not applied inline. The pipeline hands them
 back to its caller (<code>mudd</code>'s world loop), which submits them to the
-<code>Scheduler</code>; they are applied to the world on the <em>next</em> tick. So a
-command's rendered reply and its world mutation are decoupled by up to one
-tick — the pipeline runs once per input line, the scheduler runs once per
-tick, and the two are driven independently.</p>
-<p>Today's render step passes styled output through unflattened; the gateway
-renders it to ANSI per session (see <a href="../rendering/">Rendering &amp;
+<code>Scheduler</code>, and they are applied to the world on the next tick. A command's
+rendered reply can therefore arrive up to one tick before its world
+mutation: the pipeline runs once per input line, the scheduler runs once per
+tick, and each is driven independently.</p>
+<p>The render step passes styled output through without flattening it, and the
+gateway renders it to ANSI per session (see <a href="../rendering/">Rendering &amp;
 color</a>).</p>
 <pre class="mermaid"><code>flowchart TD
     In[Player line] --&gt; P["Parse &amp; prefix-match&lt;br/&gt;mud-cmd"]

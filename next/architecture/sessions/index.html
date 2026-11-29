@@ -1105,50 +1105,49 @@
 
 
 <h1 id="sessions-login">Sessions &amp; login<a class="headerlink" href="#sessions-login" title="Permanent link">&para;</a></h1>
-<p>This page describes, in current-state terms, how a client goes from a raw
-TCP connection to a bound, in-world session.</p>
+<p>This page explains how a client goes from a raw TCP connection to a bound
+session in the world.</p>
 <h2 id="connection-lifecycle">Connection lifecycle<a class="headerlink" href="#connection-lifecycle" title="Permanent link">&para;</a></h2>
 <ol>
-<li><strong>TCP accept</strong> — <code>mud-gateway</code> accepts the socket, mints a <code>SessionId</code>,
+<li><strong>TCP accept.</strong> <code>mud-gateway</code> accepts the socket, mints a <code>SessionId</code>,
    and registers the session with the tenant's router before anything else
    can address it.</li>
-<li><strong>Telnet negotiation</strong> — <code>mud-net</code>'s <code>Negotiator</code> (RFC 1143 Q-method)
-   opens with <code>DO NAWS</code>, <code>DO TTYPE</code>, <code>WILL EOR</code>, <code>WILL CHARSET</code>. Everything
-   else, including <code>ECHO</code>, is refused with <code>WONT</code>/<code>DONT</code> — the server does
-   not currently enable echo suppression, so password input arrives and is
-   typed back by the client unmasked.</li>
-<li><strong>Login FSM</strong> — the gateway forwards each input line to the session's
-   <code>mud-session::SessionFsm</code>, driven from its "World-side home" in
-   <code>mud-engine</code>'s session module, which reaches accounts only through the
-   injected <code>LoginBackend</code> port (backed by <code>mud-account</code>/<code>mud-db</code>).</li>
-<li><strong>Puppet selection</strong> — once authenticated or registered, the session
-   lists the account's puppets and accepts <code>play &lt;name&gt;</code>, <code>play &lt;number&gt;</code>,
-   or <code>new &lt;name&gt;</code>.</li>
-<li><strong>In-world hand-off</strong> — entering a puppet yields <code>Terminal::Bound</code>; the
-   driver stops feeding input to the FSM and routes it to the command
+<li><strong>Telnet negotiation.</strong> <code>mud-net</code>'s <code>Negotiator</code> (RFC 1143 Q-method)
+   opens with <code>DO NAWS</code>, <code>DO TTYPE</code>, <code>WILL EOR</code>, <code>WILL CHARSET</code>, and refuses
+   other options the client asks for with <code>WONT</code>/<code>DONT</code>. While a password or
+   confirmation is being read, the gateway offers <code>WILL ECHO</code> so the client
+   stops echoing, and sends <code>WONT ECHO</code> afterwards to restore local echo.</li>
+<li><strong>Login FSM.</strong> The gateway forwards each input line to the session's
+   <code>mud-session::SessionFsm</code>, which runs in <code>mud-engine</code>'s session module
+   on the world side. The FSM reaches accounts only through the injected
+   <code>LoginBackend</code> port (backed by <code>mud-account</code>/<code>mud-db</code>).</li>
+<li><strong>Puppet selection.</strong> Once the player has logged in or registered, the
+   session lists the account's puppets and accepts <code>play &lt;name&gt;</code>,
+   <code>play &lt;number&gt;</code>, or <code>new &lt;name&gt;</code>.</li>
+<li><strong>In-world hand-off.</strong> Entering a puppet yields <code>Terminal::Bound</code>. The
+   driver stops feeding input to the FSM and sends it to the command
    pipeline instead (see <a href="../engine/">Engine &amp; the tick loop</a>).</li>
 </ol>
 <h2 id="the-login-fsm">The login FSM<a class="headerlink" href="#the-login-fsm" title="Permanent link">&para;</a></h2>
 <p><code>SessionFsm</code> (<code>mud-session/src/fsm.rs</code>) starts every connection in <code>Anon</code>
-and only ever reaches the world through <code>PuppetSelect</code> → <code>AwaitingEnter</code> →
-<code>Terminal::Bound</code>. A few things worth calling out:</p>
+and reaches the world only through <code>PuppetSelect</code> → <code>AwaitingEnter</code> →
+<code>Terminal::Bound</code>. Some details:</p>
 <ul>
-<li><strong>Login and register failures return to <code>Anon</code></strong>, not to a dead end —
-  <code>LoginRejected</code>, a backend fault, a mismatched registration
-  confirmation, or a taken username all drop the session back to the top
-  of the FSM so the player can retry.</li>
-<li><strong>Unknown user vs. bad password are indistinguishable</strong> on the wire —
-  both map to the same <code>LoginFailed</code> message, so a failed login never
-  confirms whether a username exists.</li>
-<li><strong><code>AwaitingAuth</code>, <code>AwaitingRegister</code>, <code>AwaitingCreate</code>, and
-  <code>AwaitingEnter</code></strong> are "an effect is in flight" states: <code>LoginBackend</code>
+<li>Login and register failures return to <code>Anon</code>. <code>LoginRejected</code>, a backend
+  fault, a mismatched registration confirmation, or a taken username all
+  send the session back to the start of the FSM so the player can retry.</li>
+<li>An unknown user and a bad password look the same on the wire. Both map to
+  the same <code>LoginFailed</code> message, so a failed login never confirms whether a
+  username exists.</li>
+<li><code>AwaitingAuth</code>, <code>AwaitingRegister</code>, <code>AwaitingCreate</code>, and
+  <code>AwaitingEnter</code> are the states where an effect is in flight. <code>LoginBackend</code>
   I/O (authenticate, register, create puppet, resolve puppet) is async, so
-  the FSM parks there and ignores any input that arrives before the
-  backend result comes back.</li>
-<li><strong>Creating a puppet immediately enters it</strong> — a successful <code>new &lt;name&gt;</code>
+  the FSM waits in these states and ignores any input that arrives before
+  the backend result comes back.</li>
+<li>Creating a puppet enters it immediately. A successful <code>new &lt;name&gt;</code>
   passes through <code>PuppetSelect</code> internally on its way to <code>AwaitingEnter</code>,
-  but this isn't player-observable: the puppet is created and entered in
-  one flow, with no extra prompt in between.</li>
+  but the player never sees this: the puppet is created and entered in one
+  step, with no extra prompt.</li>
 </ul>
 <pre class="mermaid"><code>stateDiagram-v2
     [*] --&gt; Anon
@@ -1180,14 +1179,14 @@ and only ever reaches the world through <code>PuppetSelect</code> → <code>Awai
     Closed --&gt; [*]
     Bound --&gt; [*]</code></pre>
 <p><code>quit</code> closes the connection (<code>Terminal::Closed</code>) from <code>Anon</code> or
-<code>PuppetSelect</code>; it is not recognized while a password or confirmation is
-being captured, since those states treat the next line as secret input
-rather than a command.</p>
+<code>PuppetSelect</code>. It is not recognized while a password or confirmation is
+being read, because those states treat the next line as secret input, not
+a command.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../">Architecture overview</a></li>
-<li><a href="../engine/">Engine &amp; the tick loop</a> — what happens to input once a
-  session is bound and in-world.</li>
+<li><a href="../engine/">Engine &amp; the tick loop</a>: what happens to input once a
+  session is bound to a puppet in the world.</li>
 </ul>
 
 

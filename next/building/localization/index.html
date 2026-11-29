@@ -1083,27 +1083,27 @@
 
 
 <h1 id="localization">Localization<a class="headerlink" href="#localization" title="Permanent link">&para;</a></h1>
-<p>Ferrodun renders every engine message through a translation seam, so a
-tenant can declare which language its messages should render in. Today
-<strong>only English (<code>en</code>) ships</strong> — there is no supported way to add another
-language yet. The seam is in place; the message sets are not.</p>
+<p>Ferrodun renders every engine message through a translation layer, so a
+tenant can declare which language its messages should render in. Only
+English (<code>en</code>) ships today, and there is no supported way to add another
+language yet.</p>
 <h2 id="the-locale-key">The <code>locale</code> key<a class="headerlink" href="#the-locale-key" title="Permanent link">&para;</a></h2>
 <p>A tenant's <code>config.toml</code> may set the rendering locale:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">locale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;en&quot;</span><span class="w"> </span><span class="c1"># optional; default &quot;en&quot;</span>
 </code></pre></div>
-<p>The value flows into every engine-emitted line. See
-<a href="../../operating/configuration/">Configuration</a> for where this key sits
-alongside the tenant's other settings.</p>
+<p>The engine uses this value for every line it emits. See
+<a href="../../operating/configuration/">Configuration</a> for the tenant's other
+settings.</p>
 <h2 id="what-happens-with-a-non-english-locale">What happens with a non-English locale<a class="headerlink" href="#what-happens-with-a-non-english-locale" title="Permanent link">&para;</a></h2>
-<p>Message lookup falls back in this order: the requested <code>(locale, key)</code>,
-then <code>(en, key)</code>, then the literal key text. Because only <code>en</code> message
-templates exist, setting <code>locale = "fr"</code> (or any other non-<code>en</code> value)
-resolves to <strong>English</strong> text via the fallback, silently — an <code>en</code> hit is
-not a miss. The server logs a one-time warning only for a key absent from
-every catalog, <code>en</code> included; no such key exists among the built-in
-commands today. Nothing breaks — players simply see English.</p>
+<p>Message lookup tries, in order: the requested <code>(locale, key)</code>, then
+<code>(en, key)</code>, then the literal key text. Only <code>en</code> message templates exist,
+so setting <code>locale = "fr"</code> (or any other value besides <code>en</code>) renders English
+text through the fallback, with no warning, because an <code>en</code> hit counts as a
+hit. The server logs a one-time warning only for a key that is missing from
+every catalog, <code>en</code> included, and none of the built-in commands use such a
+key today. Players see English.</p>
 <p>See <a href="../../architecture/i18n/">Architecture → Internationalization</a> for the
-<code>t!(locale, key, args)</code> seam and resolution order in detail.</p>
+<code>t!(locale, key, args)</code> macro and the resolution order in detail.</p>
 
 
 

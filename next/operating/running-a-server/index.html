@@ -1105,8 +1105,8 @@
 
 
 <h1 id="running-a-server">Running a server<a class="headerlink" href="#running-a-server" title="Permanent link">&para;</a></h1>
-<p>This page is for operators: how to start <code>mudd</code>, configure one or more
-tenants, and keep the process running in production.</p>
+<p>This page explains how to start <code>mudd</code>, configure one or more tenants, and
+keep the process running in production.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Linux is the only supported deployment target for now.</p>
@@ -1116,26 +1116,26 @@ tenants, and keep the process running in production.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>mudd tenant add mygame
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>mudd serve
 </code></pre></div>
-<p><code>tenant add</code> scaffolds a minimal bootable world under the tenants directory
-(see <a href="../configuration/">Configuration</a>) and assigns the tenant a port
-(starting at 4000) — the moment it finishes, <code>mudd serve</code> boots the tenant
-and a player can connect. Manage the registry with <code>mudd tenant list</code> and
-<code>mudd tenant remove &lt;name&gt;</code> (add <code>--purge</code> to also delete the folder;
-without it, the folder and its database stay on disk).</p>
+<p><code>tenant add</code> creates a minimal bootable world under the tenants directory
+(see <a href="../configuration/">Configuration</a>) and assigns the tenant a port,
+starting at 4000. As soon as it finishes, <code>mudd serve</code> can boot the tenant
+and players can connect. Manage the registry with <code>mudd tenant list</code> and
+<code>mudd tenant remove &lt;name&gt;</code>. Add <code>--purge</code> to also delete the folder; without
+it, the folder and its database stay on disk.</p>
 <p>For a one-off world in a specific folder, bypass the catalogue:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>mudd serve --tenant-dir /path/to/tenant
 </code></pre></div>
 <p>This serves that tenant over telnet on <code>127.0.0.1:4000</code>. The tenant directory
 holds the world's <code>config.toml</code>, its <code>world/</code> room files, and its welcome
-banner — see <a href="../../building/world-files/">World files</a>.</p>
+banner; see <a href="../../building/world-files/">World files</a>.</p>
 <p>Running <code>mudd</code> with no subcommand prints the available commands.</p>
 <p>See <a href="../configuration/">Configuration</a> for every setting.</p>
 <h2 id="running-under-a-supervisor">Running under a supervisor<a class="headerlink" href="#running-under-a-supervisor" title="Permanent link">&para;</a></h2>
-<p><code>mudd</code> is <strong>fail-stop</strong> by design: on an unrecoverable error — a database write
-failure or loss of its internal IPC channel — it stops serving immediately and
-exits non-zero rather than continuing in a possibly-inconsistent state. All
-durable state lives in the database, and the in-memory world is rebuilt from it
-at boot, so the recovery mechanism is simply <em>restart the process</em>. Run <code>mudd</code>
+<p><code>mudd</code> is fail-stop. On an unrecoverable error, such as a database write
+failure or the loss of its internal IPC channel, it stops serving and exits
+non-zero instead of running on in a state that may be inconsistent. All
+durable state lives in the database, and <code>mudd</code> rebuilds the in-memory world
+from it at boot, so recovering means restarting the process. Run <code>mudd</code>
 under a supervisor that does this for you.</p>
 <p>A minimal systemd unit:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># /etc/systemd/system/ferrodun.service</span>
@@ -1154,7 +1154,7 @@ under a supervisor that does this for you.</p>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="k">[Install]</span>
 <a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
 </code></pre></div>
-<p>Under a container runtime, use an equivalent restart policy — <code>restart:
+<p>Under a container runtime, use an equivalent restart policy: <code>restart:
 on-failure</code> in Compose, or the platform's on-failure restart setting.</p>
 <h2 id="logging">Logging<a class="headerlink" href="#logging" title="Permanent link">&para;</a></h2>
 <p>See <a href="../logging/">Logging</a> for levels and log format.</p>
