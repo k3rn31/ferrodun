@@ -374,6 +374,10 @@ impl SessionFsm {
             (State::AwaitingAuth, EffectResult::LoginRejected(reason)) => {
                 Transition::message(login_rejection_message(reason))
             }
+            // The state is already `Anon` from the `mem::replace` above.
+            (State::AwaitingAuth | State::AwaitingRegister, EffectResult::RateLimited) => {
+                Transition::message(SessionMessage::TooManyAttempts)
+            }
             (State::AwaitingAuth, EffectResult::BackendError) => {
                 Transition::message(SessionMessage::ServerError)
             }
@@ -520,6 +524,32 @@ mod tests {
             // INVARIANT: capture_login_password always emits Authenticate.
             other => unreachable!("expected Authenticate, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn rate_limited_login_returns_to_anon_and_restores_echo() {
+        let mut fsm = SessionFsm::new();
+        assert_eq!(fsm.on_input("login alice").echo, Some(InputEcho::Suppressed));
+        assert_eq!(fsm.on_input("hunter2").echo, Some(InputEcho::Enabled));
+        let t = fsm.on_effect(EffectResult::RateLimited);
+        assert_eq!(t.messages, vec![SessionMessage::TooManyAttempts]);
+        assert!(t.effect.is_none());
+        assert!(t.echo.is_none());
+        assert_eq!(
+            fsm.on_input("login bob").messages,
+            vec![SessionMessage::PasswordPrompt]
+        );
+    }
+
+    #[test]
+    fn rate_limited_register_returns_to_anon() {
+        let mut fsm = SessionFsm::new();
+        let _ = fsm.on_input("register alice");
+        let _ = fsm.on_input("hunter2");
+        let _ = fsm.on_input("hunter2");
+        let t = fsm.on_effect(EffectResult::RateLimited);
+        assert_eq!(t.messages, vec![SessionMessage::TooManyAttempts]);
+        assert_eq!(fsm.on_input("who").messages, vec![SessionMessage::WhoStub]);
     }
 
     #[test]

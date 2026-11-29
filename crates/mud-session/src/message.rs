@@ -27,6 +27,8 @@ pub enum SessionMessage {
     AccountBanned,
     /// A server-side fault; the player may retry.
     ServerError,
+    /// The source has made too many login attempts recently (§3.15.1.2).
+    TooManyAttempts,
     /// The account's puppets, offered for selection.
     PuppetList(Vec<mud_account::PuppetName>),
     /// The `play` argument matched no owned puppet (unknown name or
