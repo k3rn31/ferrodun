@@ -5,15 +5,12 @@ use mud_ipc::IpcError;
 /// A fatal error that stops [`serve`](crate::serve).
 ///
 /// Per-connection failures (client socket errors, EOF) are not represented
-/// here — they end that connection only. `serve` returns an error only when
-/// the listener or the IPC channel to the World is unusable.
+/// here — they end that connection only, and failed accepts are logged and
+/// retried. `serve` returns an error only when the IPC channel to the World
+/// is unusable or the gateway's own bookkeeping fails.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum GatewayError {
-    /// Accepting a new client connection failed.
-    #[error("gateway failed to accept a connection: {0}")]
-    Accept(#[source] std::io::Error),
-
     /// The IPC channel to the World failed, including a rejected resume
     /// handshake ([`IpcError::SchemaMismatch`] / [`IpcError::WorldIdMismatch`]).
     #[error("gateway ipc channel error: {0}")]

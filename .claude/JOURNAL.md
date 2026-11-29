@@ -112,3 +112,10 @@ Cross-cutting (2026-07-07 → 07-11):
 - **Done:** `EffectResult::Entered { entity }`; `Terminal::Bound` carries `entity: EntityId` (replacing `puppet: EntityKey`); engine `apply_terminal` binds directly, now sync, second resolve and its impossible-failure arm deleted
 - **Verify:** `cargo test --workspace`; new pin `a_successful_enter_resolves_the_puppet_exactly_once` (counting fake backend); `cargo clippy --workspace --all-targets` clean
 - **Next:** none — no observable behavior change, no docs-site impact
+
+## 2026-11-29 — Gateway survives accept() errors (#77)
+
+- **Spec:** §2.1.1 — connection failures are per-connection, not gateway-wide; docs/superpowers/specs/2026-11-29-gateway-accept-resilience-design.md
+- **Done:** accept errors logged (client-induced aborted/reset/refused at debug, others at error + 100 ms backoff) and never end `serve`; crate-internal `Listener` seam (`serve` → `serve_on`); removed `GatewayError::Accept`
+- **Verify:** `cargo test --workspace`; new scripted-listener tests `transient_accept_error_keeps_serving`, `client_induced_accept_error_keeps_serving` (RED: gateway closed the channel); clippy clean
+- **Next:** connection cap / pre-login timeout (fd-exhaustion root cause) — propose issue
